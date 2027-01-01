@@ -337,7 +337,7 @@ After the feature HAL batch booted, the DSU UI showed app-animation lag and a pe
 
 Each cycle spawned a new `com.android.nfc` PID (`9989`, `10047`, `10113`, ...), burst hundreds of lines from the ST HAL PID (`android.hardware.nfc-service-st`, 1,430 lines in 10 s), and aborted with `nfc_ncif_cmd_timeout` -> `NFA_DM_NFCC_TIMEOUT_EVT` -> `AbstractMethodError` on `DeviceHost.dump`. The module-side fix and revert are documented in the NFC section; the collision with the ST HAL's `getProprietaryCaps` timeout was the system-side cause.
 
-### 2. Ultrasound proximity pulsing every ~1.68 s (still present, not yet changed)
+### 2. SCP VoW crash loop every ~1.67 s (root cause of stutter + audio lag - fixed)
 
 DSU logcat showed, every ~1.67-1.68 s:
 
@@ -350,11 +350,27 @@ AudioSmartPaController +dspOnBoardSpeakerOn
 rt_extamp rt_extamp_speakerOn
 ```
 
-The audio HAL PID (1190, thread 2111) toggled the speaker amplifier and mic on and off for ~45 ms per pulse. Cause on the framework side: RUI SystemUI (`com.oplus.systemui.preventmode.ProximitySensorEventListener` / `ThresholdSensorImpl$1`) periodically registers and unregisters the virtual `Elliptic Proximity` sensor with 20 ms sampling; the vendor sensor HAL backs it with ultrasound SCP. No active sensor client held `Elliptic Proximity` during the pulses; other active sensors were `lsm6dsvq_acc`, `significant`, `step_count`, `dev_orient`, `aw9610x_sar`.
+The audio HAL PID (1190, thread 2111) toggled the speaker amplifier and mic on and off for ~45 ms per pulse. The framework-side `Elliptic Proximity` register/unregister from RUI SystemUI (`com.oplus.systemui.preventmode.ProximitySensorEventListener` / `ThresholdSensorImpl$1`) turned out to be a **symptom**, not the trigger. Stock XOS 16 comparison: an 8 s screen-on logcat capture on stock had **0** `UltrasoundRecovery` lines and no NFC restart lines, even though stock and DSU share the same ODM props (`ro.tr_audio.ultrasound.support=1`, `ro.vendor.audio.usndantitouch=true`, `ro.vendor.tran.midtest.ultrasound_proximity=1`, `ro.odm.tr_audio.midtest_ultrasound.support=1`, `vendor.sensors.dynamic_sensor_op_timeout_ms=1600`).
 
-Stock XOS 16 comparison: an 8 s screen-on logcat capture on stock had **0** `UltrasoundRecovery` lines and no NFC restart lines, so both periodic effects are DSU/RUI-specific even though stock and DSU share the same ODM props (`ro.tr_audio.ultrasound.support=1`, `ro.vendor.audio.usndantitouch=true`, `ro.vendor.tran.midtest.ultrasound_proximity=1`, `ro.odm.tr_audio.midtest_ultrasound.support=1`, `vendor.sensors.dynamic_sensor_op_timeout_ms=1600` in `/odm/etc/build.prop`; `DNA_16/odm/etc/build.prop` is byte-identical for these lines).
+**Actual root cause (SCP last log):** `cat /sys/devices/virtual/misc/scp/scp_A_get_last_log` showed the SCP dying inside the VoW Google model load:
 
-**Status:** no config change applied for the ultrasound pulsing yet. It should be re-measured after the NFC revert. If the shutter persists, candidate tests (each needs a DSU boot to verify) are: disabling the RUI prevent-mode proximity listener / Elliptic sensor request, or setting `ro.vendor.audio.usndantitouch=false` / `ro.vendor.tran.midtest.ultrasound_proximity=0` in `DNA_16/odm/etc/build.prop` (trade-off: may affect in-call ultrasound proximity / anti-touch behavior, so test calls before keeping it).
+```
+vow GOOGLE model load, align 16, ver 1bd1bfab
+exception: CAUSE_FAULT_LOAD
+exception pc: 0x0006b414
+fault load address: 0x4c53aad0
+mcause: 0x00000005
+```
+
+RUI7's `com.google.android.googlequicksearchbox` attaches to SoundTrigger at boot and loads its "Hey Google" phrase sound model through the stock MTK SoundTrigger HAL (`vendor/lib64/hw/sound_trigger.primary.default.so` -> `/dev/vow`). The model is incompatible with the stock XOS 16 SCP firmware, so the SCP faults on every load. The kernel `vow_scp_recover_event()` re-sends the stored model after each recovery, and the MTK watchdog reset worker retries up to `scp_reset_counts = 100000` (observed ~98,745 and decreasing once per ~1.65-1.67 s). Each reset fires the SCP notifier chain (`UltrasoundRecovery`, `AudioALSAVoiceWakeUpController`, audio path re-init), burns CPU in `kworker/u32:*+SCP_RESET_WQ` (~30-50%, spikes to ~148%), and tears down/rebuilds audio paths every cycle -> UI frame drops and audio lag. Live proof: disabling `com.google.android.googlequicksearchbox` stopped the model load; `scp_A_status` became `SCP A is ready`, `scp_reset_counts` froze at `98745`, and the `UltrasoundRecovery` / `VOW_SCP` spam stopped.
+
+**Fix applied (vendor side, `DNA_16`):** delete `vendor/lib64/hw/sound_trigger.primary.default.so` from the `DNA_16` vendor tree and remove its entries from `DNA_16/config/vendor_fs_config` and `DNA_16/config/vendor_file_contexts`. Keep `vendor/lib64/hw/android.hardware.soundtrigger3-impl.so`, `android.hardware.soundtrigger3-V3-ndk.so` and the `android.hardware.soundtrigger3` VINTF manifest entry. With the primary HAL absent, the audio HAL still starts and registers `android.hardware.soundtrigger3.ISoundTriggerHw/default`, but Google app's `loadPhraseModel` fails with `UnsupportedOperationException` (code 5) / `SoundTriggerHelper: prepareForRecognition: loadSoundModel failed with status ...`, so no model ever reaches `/dev/vow`. Live DSU test with the primary lib bind-mounted over with a dummy file, audio HAL restarted and Google app re-enabled: `init.svc.vendor.audio-hal-aidl` stayed `running` with a stable PID (`11167`), `service list` still showed `android.hardware.soundtrigger3.ISoundTriggerHw/default`, `SCP A is ready`, `scp_reset_counts` stayed frozen at `98745`, and there was no `UltrasoundRecovery` / `VOW_SCP` spam or `scp_sys_reset_ws` dmesg output. Google app remains enabled and usable (search/Assistant work); only "Hey Google" hotword / Voice Match is unavailable. This is version-proof and survives Play Store updates of the Google app.
+
+**Do not remove `android.hardware.soundtrigger3-impl.so`:** the audio HAL binary links/dlopens it at startup; with both primary and impl libs masked, `init.svc.vendor.audio-hal-aidl` stayed `restarting` (crash loop) and `audioserver` did not run. Do not use `MTK_VOW_SUPPORT=no` in `AudioParamOptions_{vext,mgvi}.xml` either: tested live (bind-mounted `MTK_VOW_SUPPORT=no` in both `/vendor/etc/audio_param` and `/odm/etc/vconfig/audio/audio_param`) and the SCP still crash-looped as soon as Google app loaded the model.
+
+- Removed file: `vendor/lib64/hw/sound_trigger.primary.default.so` (101,816 B, sha256 `18ba309e5c6976576895265847bcaba8dcf53b3c6242eb37e259e2ebf0498851`).
+- Updated configs (device + repo match): `DNA_16/config/vendor_fs_config` (223,767 B, sha256 `22cbc47668132cf6c6b8e431bdeb98d4634b41e391e19c6436c88afd10f3d05d`), `DNA_16/config/vendor_file_contexts` (314,304 B, sha256 `2140f3d0dc497409919fba8bee62e5ba164b09a0651a7b80839366f4a386937e`). Rebuild `vendor.img` after the deletion (other images only if they changed too).
+- Credits: **@KanaWesleyYamada** and **https://t.me/UniversityKanagawaPort** (Telegram).
 
 ---
 
@@ -445,7 +461,7 @@ Steps applied on device and mirrored in repo:
 
 ### DSU lag / ultrasound status after Round 2
 
-The NFC crash-loop source is now addressed by the stock XOS 16 NFC stack; OReality audio adds the AudioX/OReality apps/libs. The ~1.68 s `UltrasoundRecovery` pulsing (RUI SystemUI `Elliptic Proximity` register/unregister) is still **not** changed; re-measure after booting the rebuilt images and apply the candidate prop/listener test only if the shutter persists.
+The NFC crash-loop source is addressed by the stock XOS 16 NFC stack; OReality audio adds the AudioX/OReality apps/libs. The ~1.68 s `UltrasoundRecovery` pulsing was traced to the SCP VoW Google model crash loop and is fixed by removing `vendor/lib64/hw/sound_trigger.primary.default.so` from `DNA_16` (see the lag/shutter section above). Rebuild the images and re-measure swipe jank/GPU/audio after reinstalling the DSU.
 
 ---
 
@@ -473,7 +489,7 @@ Notes:
 
 ### `vendor.img` (DNA_16)
 
-Rebuild from the updated `/data/DNA/DNA_16/vendor` tree (adds `lib64/vendor.oplus.hardware.displaycolorfeature-V1-ndk.so` and updated `etc/selinux/vendor_file_contexts`) using the vendor fs options already recorded in `DNA_16/config`.
+Rebuild from the updated `/data/DNA/DNA_16/vendor` tree (adds `lib64/vendor.oplus.hardware.displaycolorfeature-V1-ndk.so` and updated `etc/selinux/vendor_file_contexts`; removes `lib64/hw/sound_trigger.primary.default.so` while keeping `lib64/hw/android.hardware.soundtrigger3-impl.so` and `lib64/android.hardware.soundtrigger3-V3-ndk.so`; updated `DNA_16/config/vendor_fs_config` / `vendor_file_contexts`) using the vendor fs options already recorded in `DNA_16/config` (`--fs-config-file=/data/DNA/DNA_16/config/vendor_fs_config --file-contexts=/data/DNA/DNA_16/config/vendor_file_contexts --mount-point=/vendor`, UUID `cde79e1a-b511-53bf-ae8f-163be1184c94`, `-zlz4hc -T 1230768000`). Verify the rebuilt `vendor.img` does not contain `lib64/hw/sound_trigger.primary.default.so` but still contains `lib64/hw/android.hardware.soundtrigger3-impl.so`.
 
 ### `system.img` (DNA_RUI)
 
@@ -501,7 +517,7 @@ After rebuilding `odm.img`/`vendor.img` and `system.img`/`system_ext.img`/`produ
 - `getprop sys.boot_completed` = `1` stays stable, and `service list` includes `vendor.oplus.hardware.displaycolorfeature.IDisplayColorFeature/default`.
 - `getprop init.svc.oplus.performance.hal.service-1-0` = `running`, no `CgroupGetControllerPath` linker errors, and `service list` includes `vendor.oplus.hardware.performance.IPerformance/default` (after installing the Xia performance binary and repacking `odm.img`).
 - NFC test (after rebuilding `system.img` + `system_ext.img` with the stock XOS 16 `NfcNci.apk`, `libnfc-nci.so`, `libnfc_nci_jni.so`, `com.transsion.nfc.jar`/`.xml`): `service list | grep -E 'vendor.oplus.hardware.nfc|android.hardware.nfc'` shows the Oplus NFC HAL and `android.hardware.nfc.INfc/default` (ST AIDL); `ps -A | grep com.android.nfc` shows a stable PID (no ~3.4 s churn); `logcat` has no `NoSuchElementException`, no `SIGABRT`/`crash NFC service`, no `nfc_ncif_cmd_timeout`, no `AbstractMethodError`, and `/proc/<pid>/maps` of `com.android.nfc` includes `libnfc-nci.so`/`libnfc_nci_jni.so`; `getprop ro.product.model` = `TECNO LH8n`, `ro.vendor.oplus.market.name` = `Infinix NOTE 40 Pro+ 5G`, `ro.product.oplus.cpuinfo` = `MT6855`, `ro.mediatek.platform` = `MT6855`; Settings shows Dimensity 7020 and battery capacity 4600 mAh; haptics work (no `vendor.oplus.hardware.lmvibrator` errors); `getprop sys.oplus.nandswap.enabled` = `1` and `init.svc.*swap*`/`oplus_swap` behaves as expected; in-call volume increased; `dumpsys package com.oplus.oreality.audio` / `com.oplus.audiox` installed and audio effects load without `oppo_audiox_sw_effects` errors; `getprop init.svc.zygote` / system_server PID stable with no GT-related watchdog soft-reboot; `dmesg`/`logcat` has no `oplus-services` checksum/oat errors.
-- Lag/shutter test (after rebuilding `system.img`): re-run a 10 s screen-on `logcat` + `top`/`uptime` probe; confirm no periodic `com.android.nfc` PID churn and check whether the ~1.68 s `UltrasoundRecovery` pulses persist (see the lag/shutter section).
+- Lag/shutter + audio test (after rebuilding `vendor.img` with `sound_trigger.primary.default.so` removed): `getprop init.svc.vendor.audio-hal-aidl` = `running` (stable PID), `cat /sys/devices/virtual/misc/scp/scp_A_status` = `SCP A is ready`, `cat /sys/devices/virtual/misc/scp/scp_reset_counts` stays constant over 30+ s (no `scp_sys_reset_ws` lines in `dmesg`), no `UltrasoundRecovery` / `AudioALSAVoiceWakeUpController` `VOW_SCP_EVENT_READY` spam, `dumpsys soundtrigger` shows `LOAD_PHRASE_MODEL` failing gracefully (code 5) instead of reaching `/dev/vow`, `com.google.android.googlequicksearchbox` stays installed/enabled and usable, and UI swipe jank + audio playback are smooth. Confirm no `com.android.nfc` PID churn either.
 - Feature HAL batch (after rebuilding `odm.img`): check `getprop` for `init.svc.vendor.oplusSensor-aidl-1`, `init.svc.gameopt_hal_service-1-0`, `init.svc.vendor.urcc-hal-aidl`, `init.svc.oplus.rpmh.hal.service-1-0`, `init.svc.vendor.touch-aidl-1`, `init.svc.vendor.oplus.ormsHalService-aidl-default`, `init.svc.oplus_charger_hal_service`, `init.svc.oplusnfc_aidl_hal_service`, `init.svc.nfcExtnsService` = `running`; `service list` includes `vendor.oplus.hardware.oplusSensor.ISensorFeature/default`, `vendor.oplus.hardware.gameopt.IGameOptHalService/default`, `vendor.oplus.hardware.urcc.IUrcc/default`, `vendor.oplus.hardware.rpmh.IRpmh/default`, `vendor.oplus.hardware.touch.IOplusTouch/default`, `vendor.oplus.hardware.ormsHalService.IOrmsAidlHalService/default`, `vendor.oplus.hardware.charger.ICharger/default`. Confirm `dmesg`/pstore has no `Could not find` / VINTF conflict for the new fragments and `sys.boot_completed` stays `1`.
 - Recovery `/tmp/recovery.log` has no `E:` lines; `/data` decrypts normally.
 - `vbmeta` and `/data` are untouched; only `boot_a` (permissive boot) and the DSU ODM/vendor/system_ext images are changed.
@@ -523,7 +539,7 @@ After rebuilding `odm.img`/`vendor.img` and `system.img`/`system_ext.img`/`produ
   - [`oplus-orms-hal`](https://github.com/Xia-s-Projekt/oplus-orms-hal) `prod-20261128` (`oplus-orms-odm.zip`) - newer ORMS binary merged into the stock rc actions; stock manifest kept.
   - [`oplus-charger-hal`](https://github.com/Xia-s-Projekt/oplus-charger-hal) `prod-20261128` (`oplus-charger-rust-odm.zip`, V6) - Rust charger binary with stock `wlschgd`/`ufcsd` rc actions preserved; V6 manifest installed. The C++ V3 zip was verified but not used.
   - [`oplus-nfc-hal`](https://github.com/Xia-s-Projekt/oplus-nfc-hal) `prod-20261128` (`oplus-nfc-odm.zip`) - newer AIDL + Extns binaries; stock rc paths and manifests kept.
-- **@KanaWesleyYamada** and **https://t.me/UniversityKanagawaPort** (Telegram) - new round of fixes: vibrator feature fix, device identity/CPU/battery props, nandswap swap patch, LowCallVol, OReality audio integration, and stock XOS 16 NFC stack integration.
+- **@KanaWesleyYamada** and **https://t.me/UniversityKanagawaPort** (Telegram) - new round of fixes: vibrator feature fix, device identity/CPU/battery props, nandswap swap patch, LowCallVol, OReality audio integration, stock XOS 16 NFC stack integration, and the SCP VoW hotword crash-loop (stutter/audio-lag) root-cause fix in `DNA_16`.
 - **xia** (`module.prop`: `id=fixlowcalvolum`, `name=Fix low call volume`, `author=xia`, `version=rin`) for `LowCallVol.zip` (`SpeechVol_AudioParam.xml`).
 - **OReality Patch** (`OReality Patch.zip`): original credit **@Reiryuki**; bringup to ROM by **Kanagawa Yamada** (`https://t.me/UniversityKanagawaPort`).
 - **GT Fix PT1/PT2** (`oplus-services.jar` smali patches): provided by **@TheGrayInMyFeathers** (Telegram); original credits **Saan / Xendr40**.

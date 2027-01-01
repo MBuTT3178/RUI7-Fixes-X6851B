@@ -944,6 +944,7 @@
 /vendor/etc/init/nfc-service-tms\.rc u:object_r:vendor_configs_file:s0
 /vendor/etc/init/nfc2-service-nxp\.rc u:object_r:vendor_configs_file:s0
 /vendor/etc/init/nvram_daemon\.rc u:object_r:vendor_configs_file:s0
+/vendor/etc/init/oplus_swap\.rc u:object_r:vendor_configs_file:s0
 /vendor/etc/init/storagev\.rc u:object_r:vendor_configs_file:s0
 /vendor/etc/init/tee\.rc u:object_r:vendor_configs_file:s0
 /vendor/etc/init/thermal-mediatek\.rc u:object_r:vendor_configs_file:s0
@@ -2124,7 +2125,6 @@
 /vendor/lib64/hw/sensors\.elliptic\.so u:object_r:vendor_file:s0
 /vendor/lib64/hw/sensors\.mediatek\.V2\.0\.so u:object_r:vendor_file:s0
 /vendor/lib64/hw/sensors\.mt6855\.so u:object_r:vendor_file:s0
-/vendor/lib64/hw/sound_trigger\.primary\.default\.so u:object_r:vendor_file:s0
 /vendor/lib64/hw/thermal_hal\.so u:object_r:vendor_file:s0
 /vendor/lib64/hw/tran_fingerprint\.default\.so u:object_r:vendor_file:s0
 /vendor/lib64/hw/vendor\.mediatek\.hardware\.audio-impl\.so u:object_r:vendor_file:s0
@@ -4080,4 +4080,3 @@
 /vendor/res/sound/testpattern1\.wav u:object_r:vendor_file:s0
 /vendor/ro\.prop u:object_r:vendor_file:s0
 /vendor/rw\.prop u:object_r:vendor_file:s0
-/vendor/etc/init/oplus_swap\.rc u:object_r:vendor_configs_file:s0

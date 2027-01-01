@@ -945,6 +945,7 @@ vendor/etc/init/nfc-service-st.rc 0 0 0644
 vendor/etc/init/nfc-service-tms.rc 0 0 0644
 vendor/etc/init/nfc2-service-nxp.rc 0 0 0644
 vendor/etc/init/nvram_daemon.rc 0 0 0644
+vendor/etc/init/oplus_swap.rc 0 0 0644
 vendor/etc/init/storagev.rc 0 0 0644
 vendor/etc/init/tee.rc 0 0 0644
 vendor/etc/init/thermal-mediatek.rc 0 0 0644
@@ -2123,7 +2124,6 @@ vendor/lib64/hw/sensors.dynamic_sensor_hal.so 0 0 0644
 vendor/lib64/hw/sensors.elliptic.so 0 0 0644
 vendor/lib64/hw/sensors.mediatek.V2.0.so 0 0 0644
 vendor/lib64/hw/sensors.mt6855.so 0 0 0644
-vendor/lib64/hw/sound_trigger.primary.default.so 0 0 0644
 vendor/lib64/hw/thermal_hal.so 0 0 0644
 vendor/lib64/hw/tran_fingerprint.default.so 0 0 0644
 vendor/lib64/hw/vendor.mediatek.hardware.audio-impl.so 0 0 0644
@@ -4079,4 +4079,3 @@ vendor/res/sound/ringtone.wav 0 0 0644
 vendor/res/sound/testpattern1.wav 0 0 0644
 vendor/ro.prop 0 0 0644
 vendor/rw.prop 0 0 0644
-vendor/etc/init/oplus_swap.rc 0 0 0644
