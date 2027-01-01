@@ -2,7 +2,7 @@
 
 Port: Realme UI 7 (Android 16) system / system_ext / product on stock Infinix XOS 16.3.0.130SP09 vendor + odm via DSU Extended (root, multi-partition `out.zip`).
 
-After initial DSU installation, booting the DSU hung at the Realme/Infinix boot logo. Capturing `/sys/fs/pstore/console-ramoops-0` from OrangeFox recovery revealed two separate blockers. Later boots reached `sys.boot_completed=1` but hit a SurfaceFlinger / `system_server` deadlock caused by a missing Oplus HAL. All four areas are documented below.
+After initial DSU installation, booting the DSU hung at the Realme/Infinix boot logo. Capturing `/sys/fs/pstore/console-ramoops-0` from OrangeFox recovery revealed two separate blockers. Later boots reached `sys.boot_completed=1` but hit a SurfaceFlinger / `system_server` deadlock caused by a missing Oplus HAL. The four blockers and the subsequent Xia-s-Projekt Oplus HAL feature batch are documented below.
 
 ---
 
@@ -224,6 +224,89 @@ Integrated the four files from the `OplusNFC.zip` module (by `xiayap`; `module.p
 - **Not yet tested in DSU**; requires rebuilding `system.img` from `/data/DNA/DNA_RUI/system`. If the AIDL `IOplusNfc/default` service is not actually registered in DSU, the APK's HIDL fallback can still throw `NoSuchElementException`; check that service first if the crash loop continues.
 - Because this is baked into the DSU system image rather than installed as a global KernelSU module, it does not affect stock boot.
 
+## Xia-s-Projekt Oplus HAL feature batch (sensorfeature, gameopt, urcc, rpmh, touch, orms, charger, NFC)
+
+Beyond the boot blockers above, the stock XOS 16 ODM ships older Oplus HALs (or none at all) and the RUI7 system/framework expects the newer Oplus feature interfaces. This batch adds/replaces the remaining useful Oplus HALs in `DNA_16` using Xia-s-Projekt prebuilt ODM releases. It is **not yet DSU-tested as a batch**; it requires repacking `odm.img`.
+
+### Release assets used
+
+All release zips were downloaded and SHA-256 verified before extraction:
+
+| HAL | Release asset | Asset SHA-256 | Deployed change |
+|---|---|---|---|
+| sensorfeature | [`oplus-sensorfeature-odm.zip`](https://github.com/Xia-s-Projekt/oplus-sensorfeature-hal/releases/download/prod-20261128/oplus-sensorfeature-odm.zip) (`prod-20261128`) | `e36d9e7ac6ade8938d7d149b4c772e801dc85ae19034dae47c44318f65965d8f` | new binary, rc, manifest |
+| gameopt | [`oplus-gameopt-odm.zip`](https://github.com/Xia-s-Projekt/oplus-gameopt-hal/releases/download/prod-20261128/oplus-gameopt-odm.zip) (`prod-20261128`) | `8ac1309484de63c18288b20c88d10190c999737e3f717fca6a2553f2d4bd8349` | new binary, rc, manifest (V2) |
+| urcc | [`oplus-urcc-odm.zip`](https://github.com/Xia-s-Projekt/oplus-urcc-hal/releases/download/prod-20261128/oplus-urcc-odm.zip) (`prod-20261128`) | `720f715d49f8965a40d3f2b3bcbb5ff60f24547917767cf1b3e0f262183c0b23` | new binary, rc, manifest |
+| rpmh | [`oplus-rpmh-odm.zip`](https://github.com/Xia-s-Projekt/oplus-rpmh-hal/releases/download/v1.0.0/oplus-rpmh-odm.zip) (`v1.0.0`) | `9f937baa77078c8f25d1a173e72c776fd31ffc1f49f868f5fb0cc829449bdc6b` | new binary, rc, manifest |
+| touch | [`oplus-touch-odm.zip`](https://github.com/Xia-s-Projekt/oplus-touch-hal/releases/download/prod-20261128/oplus-touch-odm.zip) (`prod-20261128`) | `88def08d476e19a9ee93c1440e438e2b236cc895329ebf77257a6cb38feb9d95` | new V2 binary, rc; manifest taken from RUI ODM |
+| orms | [`oplus-orms-odm.zip`](https://github.com/Xia-s-Projekt/oplus-orms-hal/releases/download/prod-20261128/oplus-orms-odm.zip) (`prod-20261128`) | `02734948bea1ce2a4647fdd785b6720a0f42298fec3e8a75afb4a08258d9cdc3` | replaces stock binary; stock rc actions + stock manifest kept |
+| charger (Rust V6) | [`oplus-charger-rust-odm.zip`](https://github.com/Xia-s-Projekt/oplus-charger-hal/releases/download/prod-20261128/oplus-charger-rust-odm.zip) (`prod-20261128`) | `e54ffe80d8930e061752cedfb74b3e39ed77805f93e0b2da6bb3ddc89f0d9e68` | replaces charger service with Rust V6 binary, merged rc, V6 manifest |
+| NFC AIDL + Extns | [`oplus-nfc-odm.zip`](https://github.com/Xia-s-Projekt/oplus-nfc-hal/releases/download/prod-20261128/oplus-nfc-odm.zip) (`prod-20261128`) | `7236c1b50207fe90131dbc5395a3625e562c6bea31a34f992220a03f8bc5510c` | replaces both stock binaries; stock rc + stock manifests kept |
+| charger (C++ V3) | `oplus-charger-cpp-odm.zip` (`prod-20261128`) | `6d4c77e0bd25c4779b2d397e0a3314a30b7c729a0848cecf50800bef170d8a9b` | downloaded/verified but **not used**; Rust V6 chosen instead |
+
+Upstream repos: [`oplus-sensorfeature-hal`](https://github.com/Xia-s-Projekt/oplus-sensorfeature-hal), [`oplus-gameopt-hal`](https://github.com/Xia-s-Projekt/oplus-gameopt-hal), [`oplus-urcc-hal`](https://github.com/Xia-s-Projekt/oplus-urcc-hal), [`oplus-rpmh-hal`](https://github.com/Xia-s-Projekt/oplus-rpmh-hal), [`oplus-touch-hal`](https://github.com/Xia-s-Projekt/oplus-touch-hal), [`oplus-orms-hal`](https://github.com/Xia-s-Projekt/oplus-orms-hal), [`oplus-charger-hal`](https://github.com/Xia-s-Projekt/oplus-charger-hal), [`oplus-nfc-hal`](https://github.com/Xia-s-Projekt/oplus-nfc-hal).
+
+### Deployed binaries (`/data/DNA/DNA_16/odm/bin/hw/`, `0:2000`, `0755`)
+
+| HAL | Binary | Size | SHA-256 |
+|---|---|---|---|
+| sensorfeature | `vendor-oplus-hardware-oplusSensor-V1-service` | 842,152 | `d34ffa497faf531703b3e9b067042ca0d53b580be36660dcac4ca720c0aac6c8` |
+| gameopt | `vendor.oplus.hardware.gameopt-service` | 406,592 | `c375621db2187c4d7a8c0e117bf99792896cebd933ab1d6b9882d860ce2bb63c` |
+| urcc | `vendor.oplus.hardware.urcc-service` | 442,376 | `b607611589692e6455f35e62c120048114c8315a8a5c7da8a65c4acd94996b3f` |
+| rpmh | `vendor.oplus.hardware.rpmh-V1-service` | 364,256 | `3cbd65dc6f2dea8a34d2244103f793d5f5dd57f289eab009f6354000a9a97a64` |
+| touch V2 | `vendor.oplus.hardware.touch-V2-service` | 1,776,240 | `dd8508b82e86a1527f5426204a2ce344e4acebff5dcc8b0178b2080838a871d3` |
+| charger V6 (Rust) | `vendor.oplus.hardware.charger-V6-service` | 417,952 | `411c016812a817aeb0a58c73c671f426670908c43d2d95a7f90d4577a4cbe904` |
+| orms (newer) | `vendor.oplus.hardware.ormsHalService-aidl-service` | 430,504 | `63c32285c80949af15309dea51796551d5e7792d9781795593d0994c48fc44a4` |
+| NFC AIDL (newer) | `vendor.oplus.hardware.nfc_aidl-service` | 360,368 | `2a4417d0d2a43c45dd70b938dcadfb4335b2b1dc2fd43f4a541b24b1a62c1ec7` |
+| NFC Extns (newer) | `vendor.oplus.hardware.nfcExtns-service` | 336,096 | `5f3240598b917b294d2f315ae3defdcd3c7d4456d4d9e4ee78e2c13972ca3149` |
+
+The stock charger V1 binary `vendor.oplus.hardware.charger-V1-service` is left in place as a fallback, but is no longer referenced by an rc file (`vendor.oplus.hardware.charger-V1-service.rc` was removed from `DNA_16`).
+
+### rc / VINTF integration
+
+- **sensorfeature** (`vendor-oplus-hardware-oplusSensor-V1-service.rc`, `manifest_oplusSensor_aidl.xml`): service `vendor.oplusSensor-aidl-1`, AIDL `vendor.oplus.hardware.oplusSensor.ISensorFeature/default` (manifest version 1).
+- **gameopt** (`vendor.oplus.hardware.gameopt-service.rc`, `manifest_oplus_gameopt.xml`): service `gameopt_hal_service-1-0`, AIDL `vendor.oplus.hardware.gameopt.IGameOptHalService/default`, manifest declares version 2.
+- **urcc** (`vendor.oplus.hardware.urcc-service.rc`, `manifest_oplus_urcc_aidl.xml`): service `vendor.urcc-hal-aidl`, AIDL `vendor.oplus.hardware.urcc.IUrcc/default`; rc also pre-creates `/data/vendor/urcc` and `/data/vendor/uah`.
+- **rpmh** (`vendor.oplus.hardware.rpmh-V1-service.rc`, `manifest_rpmh_aidl.xml`): service `oplus.rpmh.hal.service-1-0`, AIDL `vendor.oplus.hardware.rpmh.IRpmh/default`; release manifest is unversioned (AIDL version 1 default).
+- **touch** (`vendor.oplus.hardware.touch-V2-service.rc`, `manifest_touch_aidl.xml`): service `vendor.touch-aidl-1`, AIDL `vendor.oplus.hardware.touch.IOplusTouch/default`. The Xia touch release does not ship a VINTF manifest, so `manifest_touch_aidl.xml` (version 2) was copied from the RUI ODM tree (`DNA_RUI/odm/etc/vintf/manifest/manifest_touch_aidl.xml`, now in repo).
+- **orms** (`ormsHalService-default.rc`): kept the large stock rc file (~8.9 KB of `post-fs-data`/`on boot` sysfs `chown`/`chmod` actions) and merged the Xia service line (`/odm/bin/hw/vendor.oplus.hardware.ormsHalService-aidl-service`), `interface aidl vendor.oplus.hardware.ormsHalService.IOrmsAidlHalService/default`, class/user/group into it. Kept the stock `ormsHalService-default.xml` manifest (Xia's manifest differs only in XML declaration/whitespace).
+- **charger** (`vendor.oplus.hardware.charger-V6-service.rc`, `manifest_oplus_charger_aidl.xml`): used the Xia Rust V6 binary over the C++ V3 build. Merged the Xia service definition (`oplus_charger_hal_service /odm/bin/hw/vendor.oplus.hardware.charger-V6-service` + `interface aidl vendor.oplus.hardware.charger.ICharger/default`) into the stock `charger-V1-service.rc` content so the stock `wlschgd`, `ufcsd`, `on boot`, `on charger`, and `sys.boot_completed=1` actions are preserved. Installed Xia's V6 manifest (version 6) and removed the old V1 rc entry/tree file.
+- **NFC** (`vendor.oplus.hardware.nfc_aidl-service.rc`, `vendor.oplus.hardware.nfcExtns-service.rc`): replaced both stock binaries with the newer Xia Rust builds. Kept the stock rc files because they already use the correct `/odm/bin/hw/...` paths (`oplusnfc_aidl_hal_service`, `nfcExtnsService`). The Xia zip rc files point at `/vendor/bin/hw/...` (wrong for the ODM partition) and were intentionally not installed. Stock manifests are identical to Xia's and were kept unchanged.
+
+All rc and VINTF manifest files are `0:0`, `0644`. Copies are in the repo under `DNA_16/odm/etc/init/` and `DNA_16/odm/etc/vintf/manifest/`.
+
+### Config updates and SELinux labels
+
+- `DNA_16/config/odm_fs_config` (4328 lines, 303,802 bytes, sha256 `f2b40f0dae611f0024a4e3374df8cfa7bc15f4660530e37781bccd0383503c5c`): added the new binaries/rcs/manifests and replaced the charger V1 rc entry with the V6 rc entry.
+- `DNA_16/config/odm_file_contexts` (4329 lines, 396,367 bytes, sha256 `1be4fc6f09d717c34fdc7fada7b01c7afef3c2b2c82ae39b33c25a235e449110`): added the new paths and relabeled the ODM HAL binaries from `vendor_file` to their dedicated exec types, and rc/manifest files to `vendor_configs_file`:
+
+| Context | Files |
+|---|---|
+| `hal_oplus_sensor_aidl_default_exec` | `vendor-oplus-hardware-oplusSensor-V1-service` |
+| `hal_gameopt_oplus_aidl_exec` | `vendor.oplus.hardware.gameopt-service` |
+| `hal_urcc_default_exec` | `vendor.oplus.hardware.urcc-service` |
+| `hal_oplus_rpmh_aidl_default_exec` | `vendor.oplus.hardware.rpmh-V1-service` |
+| `hal_oplus_touch_aidl_default_exec` | `vendor.oplus.hardware.touch-V2-service` |
+| `hal_charger_oplus_exec` | `vendor.oplus.hardware.charger-V6-service` |
+| `oplus_orms_aidl_service_exec` | `vendor.oplus.hardware.ormsHalService-aidl-service` |
+| `hal_oplus_nfc_default_exec` | `vendor.oplus.hardware.nfc_aidl-service` |
+| `hal_nfcextns_default_exec` | `vendor.oplus.hardware.nfcExtns-service` |
+| `vendor_configs_file` | new/changed rc files and `manifest_oplusSensor_aidl.xml`, `manifest_oplus_gameopt.xml`, `manifest_oplus_urcc_aidl.xml`, `manifest_rpmh_aidl.xml`, `manifest_touch_aidl.xml`, `manifest_oplus_charger_aidl.xml` (Xia V6 manifest replaces stock V1); also relabeled previously stock `ormsHalService-default.rc/xml`, `manifest_oplus_nfc_aidl.xml`, `manifest_oplus_nfcExtns.xml` |
+
+The RUI7 combined policy captured from an earlier DSU boot (`policy.bin`) contains these dedicated exec types (`hal_oplus_sensor_aidl_default_exec`, `hal_gameopt_oplus_aidl_exec`, `hal_urcc_default_exec`, `hal_oplus_rpmh_aidl_default_exec`, `hal_oplus_touch_aidl_default_exec`, `hal_charger_oplus_exec`, `oplus_orms_aidl_service_exec`, `hal_oplus_nfc_default_exec`, `hal_nfcextns_default_exec`). The stock XOS 16 vendor policy alone does not define all of them, but DSU is permissive, so these labels do not block service startup on the DSU build. They are only applied to files inside the rebuilt DSU `odm.img`; the stock `/odm` partition is untouched.
+
+Backups of the pre-batch `DNA_16` files were taken at `/data/local/tmp/fix_backup_20270101/hal_pass2/` (`init_orig/`, `manifest_orig/`, `bin_hw_orig/`, `odm_fs_config.orig`, `odm_file_contexts.orig`). The repo files and the device tree at `/data/DNA/DNA_16` were verified byte-identical.
+
+### Caveats to test on the next DSU boot
+
+- **Charger V6 vs RUI expecting V11**: RUI's own ODM declares the Oplus charger AIDL interface at version 11; Xia provides V6. The service should start and basic charging should work, but RUI framework/app features that call V11-only transactions may fail or degrade. Test charging, battery UI, wireless charging notifications, and `oplus_charger_hal_service`.
+- **gameopt V2 vs RUI expecting V1**: Xia's manifest declares `IGameOptHalService` version 2 while RUI's ODM manifest expected version 1. AIDL clients compiled against V1 should interoperate with a V2 service, but test game mode/performance features.
+- **touch V2 + RUI manifest**: device touch drivers are `focaltech_ft3683g` + `adaptive_ts`; test touch, gestures, screen-off gestures, and face unlock. The stock XOS 16 vendor/ODM gesture stack and RUI face unlock may still have limitations unrelated to the HAL.
+- **sensorfeature config path**: stock `DNA_16` has `/odm/etc/vconfig/sensor/sensor_config.json` but no `/odm/etc/sensor/`, while RUI has `/odm/etc/sensor/sensor_config.json`. The service may start but RUI sensor feature configuration may need a follow-up path/file.
+- **NFC**: test together with the `OplusNFC` `NfcNci` replacement from the system image. Verify `oplusnfc_aidl_hal_service` and `nfcExtnsService` start and that `com.android.nfc` no longer crash-loops.
+- **OplusAudioxPort** has not been downloaded or integrated; it remains an optional later audio parity step.
+- Recovery/OTA safety unchanged: do not flash `vbmeta`, do not wipe `/data`; rebuild `odm.img` only for this batch (plus `system.img`/`system_ext.img` for the NFC and theia fixes).
+
 ---
 
 ## Rebuilding the images
@@ -246,7 +329,7 @@ Notes:
 - Original `odm.img` / ODM partition size: 981,975,040 bytes. Rebuilt image is 981,757,952 bytes; pad with zeros to 981,975,040 bytes if the installer/partition expects the original size.
 - Keep the same UUID (`2d0d34dd-8db6-59d1-a340-c2a028f6edec`), timestamp (`-T 1230768000`), fs_config and file_contexts so permissions/SELinux labels are unchanged.
 - Update `/data/media/0/DNA/DNA_16/out/odm.img` and the `odm.img` member of `out.zip` (stored entry; size preserved after padding), then reinstall the DSU through DSU Extended.
-- Verify the rebuilt image mounts and contains the fixed XML before installing: `mount -t erofs -o ro,loop odm_repack.img /mnt` and confirm `manifest/telephony_manifest_dsds.xml` no longer declares `android.hardware.radio`, `bin/hw/vendor.oplus.hardware.displaycolorfeature-service` exists, and `etc/vintf/manifest/manifest_oplus_displaycolorfeature_aidl.xml` is present with `vendor_configs_file` context.
+- Verify the rebuilt image mounts and contains the fixed files before installing: `mount -t erofs -o ro,loop odm_repack.img /mnt` and confirm `manifest/telephony_manifest_dsds.xml` no longer declares `android.hardware.radio`, `bin/hw/vendor.oplus.hardware.displaycolorfeature-service` exists, `etc/vintf/manifest/manifest_oplus_displaycolorfeature_aidl.xml` is present, and the feature HAL batch files are present (`bin/hw/vendor-oplus-hardware-oplusSensor-V1-service`, `vendor.oplus.hardware.gameopt-service`, `vendor.oplus.hardware.urcc-service`, `vendor.oplus.hardware.rpmh-V1-service`, `vendor.oplus.hardware.touch-V2-service`, `vendor.oplus.hardware.charger-V6-service`, `vendor.oplus.hardware.ormsHalService-aidl-service`, `vendor.oplus.hardware.nfc_aidl-service`, `vendor.oplus.hardware.nfcExtns-service`; corresponding `etc/init/*.rc` and `etc/vintf/manifest/*.xml`).
 
 ### `vendor.img` (DNA_16)
 
@@ -273,6 +356,7 @@ After rebuilding `odm.img`/`vendor.img` and `system.img`/`system_ext.img`, reins
 - `getprop sys.boot_completed` = `1` stays stable, and `service list` includes `vendor.oplus.hardware.displaycolorfeature.IDisplayColorFeature/default`.
 - `getprop init.svc.oplus.performance.hal.service-1-0` = `running`, no `CgroupGetControllerPath` linker errors, and `service list` includes `vendor.oplus.hardware.performance.IPerformance/default` (after installing the Xia performance binary and repacking `odm.img`).
 - NFC test (after rebuilding `system.img` with the `OplusNFC` files): `service list | grep -E 'vendor.oplus.hardware.nfc|android.hardware.nfc'` shows both `vendor.oplus.hardware.nfc.IOplusNfc/default` and `android.hardware.nfc.INfc/default`; `ps -A | grep com.android.nfc` shows a stable PID; `logcat` has no `NfcChipManager.getChipVersion` / `NoSuchElementException` crash loop.
+- Feature HAL batch (after rebuilding `odm.img`): check `getprop` for `init.svc.vendor.oplusSensor-aidl-1`, `init.svc.gameopt_hal_service-1-0`, `init.svc.vendor.urcc-hal-aidl`, `init.svc.oplus.rpmh.hal.service-1-0`, `init.svc.vendor.touch-aidl-1`, `init.svc.vendor.oplus.ormsHalService-aidl-default`, `init.svc.oplus_charger_hal_service`, `init.svc.oplusnfc_aidl_hal_service`, `init.svc.nfcExtnsService` = `running`; `service list` includes `vendor.oplus.hardware.oplusSensor.ISensorFeature/default`, `vendor.oplus.hardware.gameopt.IGameOptHalService/default`, `vendor.oplus.hardware.urcc.IUrcc/default`, `vendor.oplus.hardware.rpmh.IRpmh/default`, `vendor.oplus.hardware.touch.IOplusTouch/default`, `vendor.oplus.hardware.ormsHalService.IOrmsAidlHalService/default`, `vendor.oplus.hardware.charger.ICharger/default`. Confirm `dmesg`/pstore has no `Could not find` / VINTF conflict for the new fragments and `sys.boot_completed` stays `1`.
 - Recovery `/tmp/recovery.log` has no `E:` lines; `/data` decrypts normally.
 - `vbmeta` and `/data` are untouched; only `boot_a` (permissive boot) and the DSU ODM/vendor/system_ext images are changed.
 
@@ -284,4 +368,13 @@ After rebuilding `odm.img`/`vendor.img` and `system.img`/`system_ext.img`, reins
   - [`oplus-stability-hal`](https://github.com/Xia-s-Projekt/oplus-stability-hal) was reviewed but intentionally not installed; the stock version-2 `oplus_project` binary works.
 - **xiayap** for the `OplusNFC` module (`OplusNFC.zip`; `module.prop`: `id=nfcoplus`, `author=xiayap`, `version=V1`; universal Transsion NfcNci libs for NXP/ST/TMS). Not redistributed here; see the file hashes in the NFC section.
 - Original RUI7 port trees (`DNA_RUI`) for the existing `vendor.oplus.hardware.displaycolorfeature-V1-ndk.so` interface library and displaycolorfeature VINTF fragment.
-- Other Xia-s-Projekt repos (`oplus-urcc-hal`, `oplus-sensorfeature-hal`, `oplus-gameopt-hal`, `oplus-nfc-hal`, `oplus-orms-hal`, `oplus-touch-hal`, `OplusAudioxPort`, `oplus-rpmh-hal`) are feature/optimization HALs not needed for the fixes above; a full-ROM parity pass can evaluate them separately (camera/face, audio, touch, game optimizations).
+- **Xia-s-Projekt feature HAL batch** (all release assets SHA-256 verified; full asset/binary hashes in the feature batch section):
+  - [`oplus-sensorfeature-hal`](https://github.com/Xia-s-Projekt/oplus-sensorfeature-hal) `prod-20261128` (`oplus-sensorfeature-odm.zip`) - new `ISensorFeature/default` binary/rc/manifest.
+  - [`oplus-gameopt-hal`](https://github.com/Xia-s-Projekt/oplus-gameopt-hal) `prod-20261128` (`oplus-gameopt-odm.zip`) - new `IGameOptHalService/default` V2 binary/rc/manifest.
+  - [`oplus-urcc-hal`](https://github.com/Xia-s-Projekt/oplus-urcc-hal) `prod-20261128` (`oplus-urcc-odm.zip`) - new `IUrcc/default` binary/rc/manifest.
+  - [`oplus-rpmh-hal`](https://github.com/Xia-s-Projekt/oplus-rpmh-hal) `v1.0.0` (`oplus-rpmh-odm.zip`) - new `IRpmh/default` binary/rc/manifest.
+  - [`oplus-touch-hal`](https://github.com/Xia-s-Projekt/oplus-touch-hal) `prod-20261128` (`oplus-touch-odm.zip`) - new touch V2 binary/rc; V2 manifest supplied by RUI ODM.
+  - [`oplus-orms-hal`](https://github.com/Xia-s-Projekt/oplus-orms-hal) `prod-20261128` (`oplus-orms-odm.zip`) - newer ORMS binary merged into the stock rc actions; stock manifest kept.
+  - [`oplus-charger-hal`](https://github.com/Xia-s-Projekt/oplus-charger-hal) `prod-20261128` (`oplus-charger-rust-odm.zip`, V6) - Rust charger binary with stock `wlschgd`/`ufcsd` rc actions preserved; V6 manifest installed. The C++ V3 zip was verified but not used.
+  - [`oplus-nfc-hal`](https://github.com/Xia-s-Projekt/oplus-nfc-hal) `prod-20261128` (`oplus-nfc-odm.zip`) - newer AIDL + Extns binaries; stock rc paths and manifests kept.
+- [`OplusAudioxPort`](https://github.com/Xia-s-Projekt/OplusAudioxPort) (`v1.0.0`, asset SHA-256 `ba8aadd34268e8ec24ff0d8ddfd943b8f564cdce5448369ba29d8a04092e9af9`) has not been downloaded or integrated yet; it remains a candidate for a later audio parity pass. No Xia face HAL exists in the Xia-s-Projekt repos.
