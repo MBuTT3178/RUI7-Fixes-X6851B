@@ -4326,3 +4326,10 @@ odm/lib64/vendor.oplus.hardware.power.powermonitor-V1-ndk_platform.so 0 0 0644
 odm/lib64/vendor.oplus.hardware.stability.oplus_project-V2-ndk_platform.so 0 0 0644
 odm/lib64/vendor.oplus.hardware.stability.oplus_project@1.0.so 0 0 0644
 odm/lost+found 0 0 0755
+odm/etc/audio/audiox_param/dump_pcm_data_config.txt 0 0 0644
+odm/lib/liboppo_audiox.so 0 0 0644
+odm/lib/soundfx/liboppo_audiox_sw_effects.so 0 0 0644
+odm/lib64/liboppo_audiox.so 0 0 0644
+odm/lib64/soundfx/liboppo_audiox_sw_effects.so 0 0 0644
+odm/lib/soundfx 0 0 0755
+odm/lib64/soundfx 0 0 0755

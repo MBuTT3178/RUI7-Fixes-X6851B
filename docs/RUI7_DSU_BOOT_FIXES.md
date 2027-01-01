@@ -358,6 +358,78 @@ Stock XOS 16 comparison: an 8 s screen-on logcat capture on stock had **0** `Ult
 
 ---
 
+## Round 2 fixes (props, vibrator, nandswap, LowCallVol, OReality, stock NFC stack, GT soft-reboot patch)
+
+All changes below are staged in the device kitchen (`/data/DNA/DNA_RUI`, `/data/DNA/DNA_16`), mirrored into this repo (except the >100 MB `ORealityAudio.apk`), and reflected in the corresponding `*_fs_config` / `*_file_contexts` tables. Credits: **@KanaWesleyYamada** and **https://t.me/UniversityKanagawaPort** (Telegram); LowCallVol by **xia**; OReality patch original credit **@Reiryuki**, bringup by **Kanagawa Yamada**; GT fix by **@TheGrayInMyFeathers** (Telegram), original credits **Saan / Xendr40**.
+
+### Device identity / CPU / battery
+
+- `DNA_RUI/system/my_manifest/build.prop` (sha256 `c660a04a7bc07ba9e043e3d7b61a6435b6f0a0c58d1e62d3fd5ead7058987134`, 4,945 B): `ro.product.model=TECNO LH8n` (was `RMX5061`), added `ro.vendor.oplus.market.name=Infinix NOTE 40 Pro+ 5G`.
+- `DNA_RUI/system/my_product/build.prop` (sha256 `2d8151971b25dedead2251097eb54449ae0b829220ea57a6948043a64d0acbfc`, 9,543 B): `ro.product.oplus.cpuinfo=MT6855` at both occurrences (was `MT6989T_CAYMAN`), added `ro.mediatek.platform=MT6855`.
+- `DNA_RUI/system/my_stock/etc/extension/config_processor_com.android.settings.xml` (sha256 `7f233d799df73327c44999ac210ba207066043fdc910b5c9ccca882200810271`, 8,476 B): added `<processor model_name="MT6855" name_cn="MediaTek Dimensity 7020" name_en="MediaTek Dimensity 7020"/>` before the final `</settings_device_processor_config>` (XML validated; the first attempted insertion inside the header comment example was removed).
+- `DNA_16/odm/etc/power_profile/power_profile.xml` (sha256 `c44254e5c24c173080ab1c5148c47ac3878afa43b40f8851b4ce6430e38e26ff`): `<item name="battery.capacity">` changed from `5000` to `4600`.
+
+### Vibrator feature fix
+
+- `DNA_RUI/system/my_product/etc/permissions/oplus.feature.android.xml` (sha256 `8d546f01674b45c8cfdceca5f5f591682cbe8c39055dd946391a471cb9b63e3b`, 2,361 B, mode fixed `0666` -> `0644`): removed `<oplus-feature name="oplus.software.vibrator_lmvibrator"/>`. RUI then uses stock `vendor.vibrator-default` (`android.hardware.vibrator-service.mediatek`) instead of the absent `vendor.oplus.hardware.lmvibrator` HAL. Original file backed up on device at `/data/local/tmp/fix_backup_20270101/round2/oplus.feature.android.xml` (sha256 `28273957...`).
+
+### nandswap / swap patch (`swap.zip`)
+
+- Deleted `DNA_RUI/product/etc/init/init.oplus.nandswap.rc`; removed its entries from `DNA_RUI/config/product_fs_config` and `product_file_contexts`.
+- Replaced `DNA_RUI/product/bin/init.oplus.nandswap.sh` with `swap.zip`'s script (10,207 B, sha256 `f4695d6fdfec3d0d842ffe5af955f6b82f7b8b1616625f244f37d8493c982be3`; original 37,539 B), `0:2000`, `0755`.
+- Added `DNA_16/vendor/etc/init/oplus_swap.rc` (1,155 B, sha256 `86761dc23189f3a95fb6c5b27cc226f8bf19f7f7022671d849f6396f925c2739`, `0:0`, `0644`), with entries in `DNA_16/config/vendor_fs_config` and `vendor_file_contexts` (`vendor_configs_file`).
+- Added `sys.oplus.nandswap.enabled=1` to `DNA_16/vendor/build.prop` (sha256 `e93680117c35cfcd7bd133818aeb57e4cb8e4f033ddfdf3d8c7c542568bc43da`).
+
+### Low call volume fix (`LowCallVol.zip`, credit xia)
+
+- Replaced `DNA_16/vendor/etc/audio_param/SpeechVol_AudioParam.xml` (3,396 B -> 7,628 B, sha256 `4b2bec5b0f388a9bf97f927c5950800c25565f652cf49c48176b57a40354908a`) with the module file (`module.prop`: `id=fixlowcalvolum`, `name=Fix low call volume`, `author=xia`, `version=rin`). Added config entries to `DNA_16/config/vendor_fs_config` and `vendor_file_contexts`.
+
+### OReality / AudioX audio patch (`OReality Patch.zip`)
+
+Mapping: zip `system/` -> `DNA_RUI/system/system/`; zip `vendor/odm/` -> `DNA_16/odm/`.
+
+- Added system files (all `0:0`, `0644`): `system/system/etc/permissions/{oplus.xml, oplus.software.audio.audioeffect_support.xml, oplus.software.audio.audiox_support.xml, oplus.software.audio.dolby_support.xml, oplus.software.audio.dualspk_support.xml, privapp-com.oplus.audiox.xml, privapp-com.oplus.oreality.audio.xml}`; `system/system/etc/sysconfig/{config-com.oplus.audiox.xml, config-com.oplus.oreality.audio.xml, config-com.oplus.xml}`; `system/system/etc/default-permissions/{default-com.oplus.audiox.xml, default-com.oplus.oreality.audio.xml}`; `system/system/framework/oplus-framework-res.apk` (14,137,329 B, sha256 `394c467d246f41b1812102c089a01d69021432a4ce05268502051468d0fafb6b`); `system/system/lib{,64}/{liboplusgraphic.so, libSchedAssistExtImpl.so, libSchedAssistJni.so}`; `system/system/priv-app/AudioX/AudioX.apk` (2,864,842 B, sha256 `dcd3b8b04ada8b8c50b9f14337134a241134af80757a944527cb8bd52cb3abf6`); `system/system/priv-app/ORealityAudio/ORealityAudio.apk` (186,871,901 B, sha256 `ca392bdf5c6abf4d99c0bed108b55f8e4f88e0e3e00ea218430bb2f2dc16cc2d`; **not committed** due to GitHub 100 MB limit - copy from the zip/kitchen).
+- Added ODM files: `odm/etc/audio/audiox_param/*.bin` (36 files, overwrote the existing 36 bins) + `dump_pcm_data_config.txt`; `odm/lib/liboppo_audiox.so` (2,774,992 B, sha256 `0ebdf10db89bfc7b...`), `odm/lib/soundfx/liboppo_audiox_sw_effects.so` (319,860 B, `914991d1...`), `odm/lib64/liboppo_audiox.so` (2,623,120 B, `771fa4fb...`), `odm/lib64/soundfx/liboppo_audiox_sw_effects.so` (224,160 B, `f6bc5a08...`).
+- Merged `DNA_16/vendor/etc/audio_effects.xml` (sha256 `0846e4fc54e5a7c6f99e1bc39262bcb0f7bc20a9f8d2d57e5e9726be6fcf3e25`): added `<library name="oppo_audiox_sw_effects" path="liboppo_audiox_sw_effects.so"/>`, `<effect name="oppo_audiox_sw_effects" library="oppo_audiox_sw_effects" uuid="41f6c0f4-5d8f-11ec-bf63-0242ac130002"/>`, and a `<postprocess>` block applying the effect to `patch` and `rerouting` streams (all existing stock libraries/effects/preprocess kept). XML validated.
+- Updated `DNA_RUI/config/system_{fs_config,file_contexts}` and `DNA_16/config/odm_{fs_config,file_contexts}` for all added files/directories.
+- Credits: original **@Reiryuki**; bringup to ROM by **Kanagawa Yamada** (`README.txt` in the zip).
+
+### NFC crash loop fix - stock XOS 16 NfcNci stack (supersedes the reverted OplusNFC module)
+
+RUI `NfcChipManager` only supports ST54 via HIDL `android.hardware.nfc@1.2::INfc` (absent on stock XOS 16, which provides AIDL `android.hardware.nfc-service-st`), so the RUI `NfcNci` APK crashed with `NoSuchElementException` -> `SIGABRT` in a ~3.4 s loop. The stock XOS 16 `NfcNci` is Transsion-customized and matches the stock ST AIDL HAL. Staged files:
+
+- `DNA_RUI/system/system/priv-app/NfcNci/NfcNci.apk`: stock XOS 16 `/system_ext/priv-app/NfcNci/NfcNci.apk`, 8,569,066 B, sha256 `960966f5f5ed3518567de0e5f9a1f9e8bfc95e216cba172430cf37d73ba48ef9` (replaces original RUI APK 13,595,926 B sha256 `0d83edc3...`; backup at `/data/local/tmp/fix_backup_20270101/round2/NfcNci_rui_orig.apk`). Manifest uses `com.transsion.nfc` library and `System.loadLibrary("nfc_nci_jni")`.
+- `DNA_RUI/system/system/lib64/libnfc-nci.so`: stock `/system_ext/lib64/libnfc-nci.so`, 1,935,616 B, sha256 `715dc322c66f34f90cd6e891da3c8e11b6f97f55b0fe647bcd8d315a3a6a9999`.
+- `DNA_RUI/system/system/lib64/libnfc_nci_jni.so`: stock `/system_ext/lib64/libnfc_nci_jni.so`, 2,635,880 B, sha256 `d89058627d08e877e72928b74cef5a3196c678c2fdcdbea06f73554e62cd365d`.
+- `DNA_RUI/system_ext/framework/com.transsion.nfc.jar`: stock `/system_ext/framework/com.transsion.nfc.jar`, 34,614 B, sha256 `0cb7e2c29e1c14ac4ae3d6f67cf1481533f7f7230ebae4c1f76836e79454ca2a`.
+- `DNA_RUI/system_ext/etc/permissions/com.transsion.nfc.xml`: stock `/system_ext/etc/permissions/com.transsion.nfc.xml`, 305 B, sha256 `a5ac29e65bdc00452872afd45b42ab0cae2ec05e51055e06b54558a71534b295` (`<library name="com.transsion.nfc" file="/system_ext/framework/com.transsion.nfc.jar"/>`).
+- RUI `system/system/etc/permissions/NfcNci.xml` is byte-identical to stock, so it was left unchanged.
+- Native libs depend on `libstatssocket.so` and `libnativehelper.so`, provided by the Android 16 APEXes (`com.android.os.statsd`, `com.android.art`) present on RUI. Added config entries in `system_fs_config`/`system_file_contexts` (`lib/system_lib_file`) and `system_ext_fs_config`/`system_ext_file_contexts`.
+- Keep the DNA_16 Xia NFC AIDL/Extns HALs and the stock `android.hardware.nfc-service-st` ST HAL. Needs `system.img` + `system_ext.img` rebuild and DSU retest.
+
+### GT soft-reboot fix (`GT Fix PT1.md` / `GT Fix PT2.md`, credit @TheGrayInMyFeathers + Saan / Xendr40)
+
+The RUI7 base (`RMX5061`) `system/system/framework/oplus-services.jar` contains the exact port soft-reboot targets:
+
+- `com/android/server/app/features/GameGpuControlPanel.smali`:
+  - `private setGpuCtrlPanelProfileFile(ZLjava/lang/String;[B)Z` replaced with `const/4 v0, 0x0` + `return v0` (original wrote `/data/system/gms_ext/gpu_ctrl_panel/<pkg>-gpu`).
+  - `static synthetic lambda$getPreloadPrivateDataAndSync$0(Ljava/lang/String;Ljava/lang/String;)V` replaced with `return-void` (original called `nativeDeleteGpuControlPanelProfile`).
+- `com/android/server/display/color/ColorDisplayServiceExtImpl.smali`:
+  - `public onSetUp(I)V` replaced with `return-void` (original set up `IOplusEyeProtectManager`, `IOplusVisionCorrectionManager`, and MEMC/AISR callback registration).
+
+Steps applied on device and mirrored in repo:
+
+- Original jar backed up at `/data/local/tmp/fix_backup_20270101/round2/gtfix/oplus-services.jar.orig` (28,194,082 B, sha256 `1371d25d885ea58b1710bc90c0a7485e899575b8d64905c563e1281e9a810f40`).
+- Disassembled `classes.dex` with baksmali 3.0.10 (dex 039, 11,230,736 B), patched the three methods, reassembled with smali 3.0.10 `-a 28` (dex 039, 11,243,836 B), and repacked the jar preserving entry order/compression (`classes.dex` stored; `classes2.dex`, `classes3.dex`, `META-INF/MANIFEST.MF`, `OplusRemoteDisplay.uau` byte-identical). Patched jar: 28,207,146 B, sha256 `3d56fe751c11fe8d2b509117c7f5c3e993d7cb8bf5c473c3a3ea10f8eb113981`, `0:0`, `0644`.
+- Removed stale `oplus-services.jar.fsv_meta` and `system/system/framework/oat/arm64/oplus-services.{art,odex,vdex}` + `.fsv_meta` (backed up in `/data/local/tmp/fix_backup_20270101/round2/gtfix/`) and removed their entries from `DNA_RUI/config/system_fs_config` / `system_file_contexts`, so ART does not attempt to use oat built from the old dex; it compiles from the patched dex on boot. (`oplus-services.jar.prof` and its `.fsv_meta` are kept.)
+- Patch source credit: provided by **@TheGrayInMyFeathers** (Telegram); original smali patches credited to **Saan / Xendr40**.
+
+### DSU lag / ultrasound status after Round 2
+
+The NFC crash-loop source is now addressed by the stock XOS 16 NFC stack; OReality audio adds the AudioX/OReality apps/libs. The ~1.68 s `UltrasoundRecovery` pulsing (RUI SystemUI `Elliptic Proximity` register/unregister) is still **not** changed; re-measure after booting the rebuilt images and apply the candidate prop/listener test only if the shutter persists.
+
+---
+
 ## Rebuilding the images
 
 The DSU stores installed images encrypted via `gsid` (`/data/gsi/dsu/dsu/*.img.0000`, metadata encryption under `/metadata/vold/metadata_encryption/dsu`), so images cannot be `dd`-patched directly. Rebuild the affected images from the fixed source trees using the exact options recorded in each tree's `config/*_fs_options`:
@@ -386,13 +458,17 @@ Rebuild from the updated `/data/DNA/DNA_16/vendor` tree (adds `lib64/vendor.oplu
 
 ### `system.img` (DNA_RUI)
 
-Rebuild from `/data/DNA/DNA_RUI/system` with the NFC revert applied: original RUI `system/system/priv-app/NfcNci/NfcNci.apk` and `system/system/etc/permissions/NfcNci.xml` restored, `system/system/lib64/libnfc-nci.so` and `system/system/lib64/libnfc_nci_jni.so` absent (module files removed), and restored config files `DNA_RUI/config/system_fs_config` / `DNA_RUI/config/system_file_contexts` (original hashes in the NFC section). Use the exact `mkfs.erofs` options recorded in `DNA_RUI/config/system_fs_options` (UUID `933a9d29-c08b-5797-a997-65c4dc532f1a`, `-zlz4hc -C 16384 -T 1789040499`, `--fs-config-file=.../system_fs_config`, `--file-contexts=.../system_file_contexts`).
+Rebuild from `/data/DNA/DNA_RUI/system` with the Round 2 files staged: stock XOS 16 `system/system/priv-app/NfcNci/NfcNci.apk`, `system/system/lib64/libnfc-nci.so`, `system/system/lib64/libnfc_nci_jni.so`, patched `system/system/framework/oplus-services.jar` (stale `.fsv_meta` and `oat/arm64/oplus-services.*` removed), OReality system files/libs/APKs (including `priv-app/ORealityAudio/ORealityAudio.apk`), updated `my_manifest/build.prop`, `my_product/build.prop`, `oplus.feature.android.xml`, `config_processor_com.android.settings.xml`, and updated `DNA_RUI/config/system_fs_config` / `system_file_contexts` (sha256 `a506c153...` / `de486706...`). Use the exact `mkfs.erofs` options recorded in `DNA_RUI/config/system_fs_options` (UUID `933a9d29-c08b-5797-a997-65c4dc532f1a`, `-zlz4hc -C 16384 -T 1789040499`, `--fs-config-file=.../system_fs_config`, `--file-contexts=.../system_file_contexts`).
 
 ### `system_ext.img` (DNA_RUI)
 
-Rebuild from the updated `/data/DNA/DNA_RUI/system_ext` tree (updated `etc/init/self_init_theia_screen_monitor.rc`) using the `DNA_RUI` image build options already used for the RUI7 port.
+Rebuild from the updated `/data/DNA/DNA_RUI/system_ext` tree (updated `etc/init/self_init_theia_screen_monitor.rc`, added `framework/com.transsion.nfc.jar` and `etc/permissions/com.transsion.nfc.xml`, updated `DNA_RUI/config/system_ext_fs_config` / `system_ext_file_contexts`) using the `DNA_RUI` image build options already used for the RUI7 port.
 
-After rebuilding `odm.img`/`vendor.img` and `system.img`/`system_ext.img`, reinstall the DSU via DSU Extended (same install method as before; do not flash `vbmeta` or wipe `/data`).
+### `product.img` (DNA_RUI)
+
+Rebuild from the updated `/data/DNA/DNA_RUI/product` tree (replaced `bin/init.oplus.nandswap.sh`, deleted `etc/init/init.oplus.nandswap.rc`, updated `DNA_RUI/config/product_fs_config` / `product_file_contexts`) using the exact `mkfs.erofs` options recorded in `DNA_RUI/config/product_fs_options`.
+
+After rebuilding `odm.img`/`vendor.img` and `system.img`/`system_ext.img`/`product.img`, update `/data/media/0/DNA/DNA_RUI/out` and `/data/media/0/DNA/DNA_16/out` (and `out.zip`) and reinstall the DSU via DSU Extended (same install method as before; do not flash `vbmeta` or wipe `/data`).
 
 ---
 
@@ -404,7 +480,7 @@ After rebuilding `odm.img`/`vendor.img` and `system.img`/`system_ext.img`, reins
 - `system_server` no longer blocks in `BpSurfaceComposer::createConnection` / watchdog-restarts after boot.
 - `getprop sys.boot_completed` = `1` stays stable, and `service list` includes `vendor.oplus.hardware.displaycolorfeature.IDisplayColorFeature/default`.
 - `getprop init.svc.oplus.performance.hal.service-1-0` = `running`, no `CgroupGetControllerPath` linker errors, and `service list` includes `vendor.oplus.hardware.performance.IPerformance/default` (after installing the Xia performance binary and repacking `odm.img`).
-- NFC test (after rebuilding `system.img` with the reverted original RUI `NfcNci.apk`/`NfcNci.xml` and module libs removed): `service list | grep -E 'vendor.oplus.hardware.nfc|android.hardware.nfc'` shows both `vendor.oplus.hardware.nfc.IOplusNfc/default` and `android.hardware.nfc.INfc/default`; `ps -A | grep com.android.nfc` shows a stable PID; `logcat` has no `NoSuchElementException`, no `nfcManager_getProprietaryCaps` timeout, no `nfc_ncif_cmd_timeout`, and no `AbstractMethodError`; `/proc/<pid>/maps` of `com.android.nfc` includes `libst54nfc_nci.so`.
+- NFC test (after rebuilding `system.img` + `system_ext.img` with the stock XOS 16 `NfcNci.apk`, `libnfc-nci.so`, `libnfc_nci_jni.so`, `com.transsion.nfc.jar`/`.xml`): `service list | grep -E 'vendor.oplus.hardware.nfc|android.hardware.nfc'` shows the Oplus NFC HAL and `android.hardware.nfc.INfc/default` (ST AIDL); `ps -A | grep com.android.nfc` shows a stable PID (no ~3.4 s churn); `logcat` has no `NoSuchElementException`, no `SIGABRT`/`crash NFC service`, no `nfc_ncif_cmd_timeout`, no `AbstractMethodError`, and `/proc/<pid>/maps` of `com.android.nfc` includes `libnfc-nci.so`/`libnfc_nci_jni.so`; `getprop ro.product.model` = `TECNO LH8n`, `ro.vendor.oplus.market.name` = `Infinix NOTE 40 Pro+ 5G`, `ro.product.oplus.cpuinfo` = `MT6855`, `ro.mediatek.platform` = `MT6855`; Settings shows Dimensity 7020 and battery capacity 4600 mAh; haptics work (no `vendor.oplus.hardware.lmvibrator` errors); `getprop sys.oplus.nandswap.enabled` = `1` and `init.svc.*swap*`/`oplus_swap` behaves as expected; in-call volume increased; `dumpsys package com.oplus.oreality.audio` / `com.oplus.audiox` installed and audio effects load without `oppo_audiox_sw_effects` errors; `getprop init.svc.zygote` / system_server PID stable with no GT-related watchdog soft-reboot; `dmesg`/`logcat` has no `oplus-services` checksum/oat errors.
 - Lag/shutter test (after rebuilding `system.img`): re-run a 10 s screen-on `logcat` + `top`/`uptime` probe; confirm no periodic `com.android.nfc` PID churn and check whether the ~1.68 s `UltrasoundRecovery` pulses persist (see the lag/shutter section).
 - Feature HAL batch (after rebuilding `odm.img`): check `getprop` for `init.svc.vendor.oplusSensor-aidl-1`, `init.svc.gameopt_hal_service-1-0`, `init.svc.vendor.urcc-hal-aidl`, `init.svc.oplus.rpmh.hal.service-1-0`, `init.svc.vendor.touch-aidl-1`, `init.svc.vendor.oplus.ormsHalService-aidl-default`, `init.svc.oplus_charger_hal_service`, `init.svc.oplusnfc_aidl_hal_service`, `init.svc.nfcExtnsService` = `running`; `service list` includes `vendor.oplus.hardware.oplusSensor.ISensorFeature/default`, `vendor.oplus.hardware.gameopt.IGameOptHalService/default`, `vendor.oplus.hardware.urcc.IUrcc/default`, `vendor.oplus.hardware.rpmh.IRpmh/default`, `vendor.oplus.hardware.touch.IOplusTouch/default`, `vendor.oplus.hardware.ormsHalService.IOrmsAidlHalService/default`, `vendor.oplus.hardware.charger.ICharger/default`. Confirm `dmesg`/pstore has no `Could not find` / VINTF conflict for the new fragments and `sys.boot_completed` stays `1`.
 - Recovery `/tmp/recovery.log` has no `E:` lines; `/data` decrypts normally.
@@ -427,4 +503,9 @@ After rebuilding `odm.img`/`vendor.img` and `system.img`/`system_ext.img`, reins
   - [`oplus-orms-hal`](https://github.com/Xia-s-Projekt/oplus-orms-hal) `prod-20261128` (`oplus-orms-odm.zip`) - newer ORMS binary merged into the stock rc actions; stock manifest kept.
   - [`oplus-charger-hal`](https://github.com/Xia-s-Projekt/oplus-charger-hal) `prod-20261128` (`oplus-charger-rust-odm.zip`, V6) - Rust charger binary with stock `wlschgd`/`ufcsd` rc actions preserved; V6 manifest installed. The C++ V3 zip was verified but not used.
   - [`oplus-nfc-hal`](https://github.com/Xia-s-Projekt/oplus-nfc-hal) `prod-20261128` (`oplus-nfc-odm.zip`) - newer AIDL + Extns binaries; stock rc paths and manifests kept.
+- **@KanaWesleyYamada** and **https://t.me/UniversityKanagawaPort** (Telegram) - new round of fixes: vibrator feature fix, device identity/CPU/battery props, nandswap swap patch, LowCallVol, OReality audio integration, and stock XOS 16 NFC stack integration.
+- **xia** (`module.prop`: `id=fixlowcalvolum`, `name=Fix low call volume`, `author=xia`, `version=rin`) for `LowCallVol.zip` (`SpeechVol_AudioParam.xml`).
+- **OReality Patch** (`OReality Patch.zip`): original credit **@Reiryuki**; bringup to ROM by **Kanagawa Yamada** (`https://t.me/UniversityKanagawaPort`).
+- **GT Fix PT1/PT2** (`oplus-services.jar` smali patches): provided by **@TheGrayInMyFeathers** (Telegram); original credits **Saan / Xendr40**.
+- **xiayap** for the `OplusNFC` module (`OplusNFC.zip`), integrated and DSU-tested then reverted; credited for the reference/investigation. The stock XOS 16 `NfcNci` stack above replaces that approach.
 - [`OplusAudioxPort`](https://github.com/Xia-s-Projekt/OplusAudioxPort) (`v1.0.0`, asset SHA-256 `ba8aadd34268e8ec24ff0d8ddfd943b8f564cdce5448369ba29d8a04092e9af9`) has not been downloaded or integrated yet; it remains a candidate for a later audio parity pass. No Xia face HAL exists in the Xia-s-Projekt repos.

@@ -4327,3 +4327,10 @@
 /odm/lib64/vendor\.oplus\.hardware\.stability\.oplus_project-V2-ndk_platform\.so u:object_r:vendor_file:s0
 /odm/lib64/vendor\.oplus\.hardware\.stability\.oplus_project@1\.0\.so u:object_r:vendor_file:s0
 /odm/lost\+found u:object_r:vendor_file:s0
+/odm/lib64/soundfx u:object_r:vendor_file:s0
+/odm/lib/soundfx u:object_r:vendor_file:s0
+/odm/etc/audio/audiox_param/dump_pcm_data_config\.txt u:object_r:vendor_file:s0
+/odm/lib/liboppo_audiox\.so u:object_r:vendor_file:s0
+/odm/lib/soundfx/liboppo_audiox_sw_effects\.so u:object_r:vendor_file:s0
+/odm/lib64/liboppo_audiox\.so u:object_r:vendor_file:s0
+/odm/lib64/soundfx/liboppo_audiox_sw_effects\.so u:object_r:vendor_file:s0

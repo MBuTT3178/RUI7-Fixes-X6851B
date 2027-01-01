@@ -1,0 +1,33 @@
+# Set default on fs mount
+on fs
+    setprop sys.oplus.nandswap.init false
+    setprop sys.oplus.respreload.version 2.00
+    setprop sys.oplus.respreload.vipsdk.enabled true
+
+# service
+service my_nandswap /system/bin/sh /product/bin/init.oplus.nandswap.sh
+    class late_start
+    user root
+    group root system
+    seclabel u:r:shell:s0
+    disabled
+    oneshot
+    
+# Run setup only once after boot and only if init is still false
+on property:sys.boot_completed=1 && property:sys.oplus.nandswap.enabled=1 && property:sys.oplus.nandswap.init=false
+    restorecon_recursive /data/nandswap
+    exec - root system -- /bin/rm -rf /data/nandswap
+    mkdir /data/nandswap 0700 root root key=per_boot_ref
+
+    chown root system /proc/nandswap/swap_ctl
+    chmod 0660 /proc/nandswap/swap_ctl
+    chown root system /proc/nandswap/fn_enable
+    chmod 0660 /proc/nandswap/fn_enable
+    chown root system /proc/nandswap/life_protect
+    chmod 0440 /proc/nandswap/life_protect
+    chown root system /proc/nandswap/stat_info
+    chmod 0440 /proc/nandswap/stat_info
+    chmod 0200 /proc/nandswap/swap_limit
+    chmod 0200 /proc/nandswap/dev_life
+
+    start my_nandswap

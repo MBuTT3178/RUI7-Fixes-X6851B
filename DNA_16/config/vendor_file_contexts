@@ -4021,6 +4021,7 @@
 /vendor/lib64/vendor\.mediatek\.hardware\.rcs@2\.0\.so u:object_r:vendor_file:s0
 /vendor/lib64/vendor\.mediatek\.hardware\.videotelephony-V1-ndk\.so u:object_r:vendor_file:s0
 /vendor/lib64/vendor\.nxp\.nxpnfc_aidl-V1-ndk\.so u:object_r:vendor_file:s0
+/vendor/lib64/vendor\.oplus\.hardware\.displaycolorfeature-V1-ndk\.so u:object_r:vendor_file:s0
 /vendor/lib64/vendor\.tms\.tmsnfc_aidl-V1-ndk\.so u:object_r:vendor_file:s0
 /vendor/lib64/vendor\.transsion\.hardware\.aegis-V1-ndk\.so u:object_r:vendor_file:s0
 /vendor/lib64/vendor\.transsion\.hardware\.biometrics\.fingerprint-V1-ndk\.so u:object_r:vendor_file:s0
@@ -4079,4 +4080,4 @@
 /vendor/res/sound/testpattern1\.wav u:object_r:vendor_file:s0
 /vendor/ro\.prop u:object_r:vendor_file:s0
 /vendor/rw\.prop u:object_r:vendor_file:s0
-/vendor/lib64/vendor\.oplus\.hardware\.displaycolorfeature-V1-ndk\.so u:object_r:vendor_file:s0
+/vendor/etc/init/oplus_swap\.rc u:object_r:vendor_configs_file:s0

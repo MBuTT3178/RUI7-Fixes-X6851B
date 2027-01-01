@@ -4020,6 +4020,7 @@ vendor/lib64/vendor.mediatek.hardware.rcs-V1-ndk.so 0 0 0644
 vendor/lib64/vendor.mediatek.hardware.rcs@2.0.so 0 0 0644
 vendor/lib64/vendor.mediatek.hardware.videotelephony-V1-ndk.so 0 0 0644
 vendor/lib64/vendor.nxp.nxpnfc_aidl-V1-ndk.so 0 0 0644
+vendor/lib64/vendor.oplus.hardware.displaycolorfeature-V1-ndk.so 0 0 0644
 vendor/lib64/vendor.tms.tmsnfc_aidl-V1-ndk.so 0 0 0644
 vendor/lib64/vendor.transsion.hardware.aegis-V1-ndk.so 0 0 0644
 vendor/lib64/vendor.transsion.hardware.biometrics.fingerprint-V1-ndk.so 0 0 0644
@@ -4078,4 +4079,4 @@ vendor/res/sound/ringtone.wav 0 0 0644
 vendor/res/sound/testpattern1.wav 0 0 0644
 vendor/ro.prop 0 0 0644
 vendor/rw.prop 0 0 0644
-vendor/lib64/vendor.oplus.hardware.displaycolorfeature-V1-ndk.so 0 0 0644
+vendor/etc/init/oplus_swap.rc 0 0 0644
