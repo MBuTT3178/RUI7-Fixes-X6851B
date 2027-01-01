@@ -131,22 +131,32 @@ SELinux / fs_config entries added:
 
 Why `hal_graphics_composer_default_exec` and not a new domain: the existing vendor policy defines `hal_displaycolorfeature_server = hal_graphics_composer_default`, service type `oplus_hal_displaycolor_service`, client `surfaceflinger`, and typetransition `init -> hal_graphics_composer_default`; there is no dedicated `hal_displaycolorfeature_default_exec` type in the stock policy. Labeling the binary with the existing composer exec type lets it run in a domain that already has `add`/`find` permission for `oplus_hal_displaycolor_service`. The rc and manifest use `vendor_configs_file` so init and servicemanager can read them.
 
-### Performance / stability HAL evaluation (kept stock)
+### Performance HAL replacement (stock binary link failure) and stability HAL evaluation
 
-Xia-s-Projekt also provides:
+After the displaycolorfeature fix, the DSU boot reaches a stable `system_server` / SurfaceFlinger / launcher, but the stock ODM performance HAL (`vendor-oplus-hardware-performance-V1-service`, 212,248 bytes, sha256 `88167c9b24c0db4a93be451575c2991fe8780f6df31521b410f509aed14ca047`) cannot run against the RUI7 system libraries:
 
-- <https://github.com/Xia-s-Projekt/oplus-performance-hal> (`prod-20261128`, `oplus-performance-odm.zip`)
-- <https://github.com/Xia-s-Projekt/oplus-stability-hal> (`prod-20261128`, `oplus-stability-odm.zip`)
+```
+F linker : CANNOT LINK EXECUTABLE "/odm/bin/hw/vendor-oplus-hardware-performance-V1-service": cannot locate symbol "CgroupGetControllerPath" referenced by "/odm/bin/hw/vendor-oplus-hardware-performance-V1-service"...
+E PerformanceManager: Failed to get performance hal service
+```
 
-These were downloaded and inspected but **not** installed because they are V1 Rust ports (`IPerformance` / `IOplusProject` interface version 1), while:
+`init.svc.oplus.performance.hal.service-1-0` loops in `restarting` every ~5 s. The stock binary's `DT_NEEDED` includes `libprocessgroup.so`; the RUI7 `/system/lib64/libprocessgroup.so` no longer exports `CgroupGetControllerPath`, which the stock XOS 16 binary expects.
 
-- `DNA_16/odm/etc/vintf/manifest/manifest_performance_aidl.xml` declares version **2** (and RUI's `DNA_RUI` manifest declares version 4).
-- `DNA_16/odm/etc/vintf/manifest/manifest_oplus_stability_project_aidl.xml` declares version **2**.
-- The stock `DNA_16` binaries (kept) link the matching V2 NDK libs:
-  - `vendor-oplus-hardware-performance-V1-service` (212,248 bytes, sha256 `88167c9b24c0db4a93be451575c2991fe8780f6df31521b410f509aed14ca047`) -> `vendor.oplus.hardware.performance-V2-ndk_platform.so`
-  - `vendor.oplus.hardware.stability.oplus_project-V1-service` (51,648 bytes, sha256 `1ef38a44c904c948e2d5162a41cbc851a0be2302f63f6fb2947009046bc16078`) -> `vendor.oplus.hardware.stability.oplus_project-V2-ndk_platform.so`
+#### Fix: Xia-s-Projekt `oplus-performance-hal` (`prod-20261128`)
 
-Replacing them would create an interface-version mismatch with the manifests and is unnecessary for the boot issue. Both binaries remain stock with fixed SELinux labels (see Blocker 4).
+- Upstream repo: <https://github.com/Xia-s-Projekt/oplus-performance-hal>
+- Release asset: <https://github.com/Xia-s-Projekt/oplus-performance-hal/releases/download/prod-20261128/oplus-performance-odm.zip>
+- Deployed binary: `/data/DNA/DNA_16/odm/bin/hw/vendor-oplus-hardware-performance-V1-service` (428,120 bytes, `0:2000`, `0755`), sha256 `ba224cde9f2b805279ef7c7b3a53d96f7cc42255be845990ec54a89a420ff64d`
+- `DT_NEEDED`: only `libdl.so`, `liblog.so`, `libc.so`, `libbinder_ndk.so` (no `libprocessgroup.so`).
+- Keep the existing DNA_16 rc (`vendor-oplus-hardware-performance-V1-service.rc`, `/odm/bin/hw/...` path) and **keep the existing version-2 manifest** (`manifest_performance_aidl.xml` declares `<version>2</version>`). Do **not** overwrite them with the release's manifest (which declares version 1) or rc.
+- The Rust service resolves its interface profile from the filesystem manifest: `perf_profile.rs` reads `/odm/etc/vintf/manifest/manifest_performance_aidl.xml` (version 2) and answers `getInterfaceVersion` = 2 with the V2 hash `acb8b4f9dbecfc3818e1b9e0e203b191d2ba7648`, matching the manifest. No V4 backend library is present in `DNA_16`, so appended V4 transactions stay disabled.
+- Live verification during DSU boot (bind-mounted the Xia binary over `/odm/bin/hw/...` in permissive root shell): `init.svc.oplus.performance.hal.service-1-0=running`, process `vendor-oplus-hardware-performance-V1-service` alive, and `service list` shows `vendor.oplus.hardware.performance.IPerformance/default`.
+
+The update must be copied into `/data/DNA/DNA_16/odm/bin/hw/` from the Xia release (or the temp extract) and `odm.img` repacked. The backup of the original stock binary is at `/data/local/tmp/fix_backup_20270101/hals/vendor-oplus-hardware-performance-V1-service`.
+
+#### Stability HAL kept stock
+
+Xia-s-Projekt [`oplus-stability-hal`](https://github.com/Xia-s-Projekt/oplus-stability-hal) (`prod-20261128`) was downloaded/inspected but not installed. The stock `oplus_project` binary (`vendor.oplus.hardware.stability.oplus_project-V1-service`, 51,648 bytes, sha256 `1ef38a44c904c948e2d5162a41cbc851a0be2302f63f6fb2947009046bc16078`) links `vendor.oplus.hardware.stability.oplus_project-V2-ndk_platform.so`, matches the DNA_16 version-2 manifest, and runs correctly (`init.svc.oplus.oplus_project-1=running`, `IOplusProject/default` registered).
 
 ---
 
@@ -219,10 +229,14 @@ After rebuilding, reinstall the DSU via DSU Extended (same install method as bef
 - pstore no longer shows `Could not find 'aidl/vendor.oplus.hardware.displaycolorfeature.IDisplayColorFeature/default'` and no `ICwbService` polling from `theia_screen_monitor`.
 - `system_server` no longer blocks in `BpSurfaceComposer::createConnection` / watchdog-restarts after boot.
 - `getprop sys.boot_completed` = `1` stays stable, and `service list` includes `vendor.oplus.hardware.displaycolorfeature.IDisplayColorFeature/default`.
+- `getprop init.svc.oplus.performance.hal.service-1-0` = `running`, no `CgroupGetControllerPath` linker errors, and `service list` includes `vendor.oplus.hardware.performance.IPerformance/default` (after installing the Xia performance binary and repacking `odm.img`).
 - Recovery `/tmp/recovery.log` has no `E:` lines; `/data` decrypts normally.
 - `vbmeta` and `/data` are untouched; only `boot_a` (permissive boot) and the DSU ODM/vendor/system_ext images are changed.
 
 ## Credits
 
-- **Xia-s-Projekt** (<https://github.com/orgs/Xia-s-Projekt/repositories?q=oplus>) for the prebuilt Oplus HAL implementations, in particular [`oplus-displaycolorfeature-hal`](https://github.com/Xia-s-Projekt/oplus-displaycolorfeature-hal) release `prod-20261128` used here. `oplus-performance-hal` and `oplus-stability-hal` were reviewed but intentionally not installed due to the V1 vs V2 interface version mismatch described above.
+- **Xia-s-Projekt** (<https://github.com/orgs/Xia-s-Projekt/repositories?q=oplus>) for the prebuilt Oplus HAL implementations used here:
+  - [`oplus-displaycolorfeature-hal`](https://github.com/Xia-s-Projekt/oplus-displaycolorfeature-hal) release `prod-20261128` (missing `IDisplayColorFeature` HAL).
+  - [`oplus-performance-hal`](https://github.com/Xia-s-Projekt/oplus-performance-hal) release `prod-20261128` (stock ODM performance binary fails to link on RUI7 `libprocessgroup.so`; its manifest-version-aware profile resolver reports V2 for the existing version-2 ODM manifest).
+  - [`oplus-stability-hal`](https://github.com/Xia-s-Projekt/oplus-stability-hal) was reviewed but intentionally not installed; the stock version-2 `oplus_project` binary works.
 - Original RUI7 port trees (`DNA_RUI`) for the existing `vendor.oplus.hardware.displaycolorfeature-V1-ndk.so` interface library and displaycolorfeature VINTF fragment.
