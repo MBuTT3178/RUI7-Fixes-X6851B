@@ -2745,6 +2745,7 @@ vendor/lib64/libFrameRecord.so 0 0 0644
 vendor/lib64/libIMGegl.so 0 2000 0755
 vendor/lib64/libImageEval.so 0 2000 0755
 vendor/lib64/libJpgEncPipe.so 0 0 0644
+vendor/lib64/libMNN.so 0 0 0644
 vendor/lib64/libMcClient.so 0 0 0644
 vendor/lib64/libMtkSpeechEnh.so 0 0 0644
 vendor/lib64/libMtkSpeechEnh_swb.so 0 0 0644
@@ -2909,6 +2910,7 @@ vendor/lib64/libbluetoothem_mtk.so 0 0 0644
 vendor/lib64/libbt-vendor.so 0 0 0644
 vendor/lib64/libbwc.so 0 0 0644
 vendor/lib64/libc++.so 0 0 0644
+vendor/lib64/libc++_shared_oplus.so 0 0 0644
 vendor/lib64/libcalculatesharpness.so 0 0 0644
 vendor/lib64/libcam.afhal.so 0 2000 0755
 vendor/lib64/libcam.chdr.so 0 2000 0755
@@ -3321,6 +3323,7 @@ vendor/lib64/libnwk_opt_halwrap_vendor.so 0 0 0644
 vendor/lib64/libnxp_extamp_intf.so 0 0 0644
 vendor/lib64/libocs_mtk_arsi.so 0 0 0644
 vendor/lib64/liboemcrypto.so 0 0 0644
+vendor/lib64/liboplus_audiox.so 0 0 0644
 vendor/lib64/libpaytrigger.trustonic.so 0 0 0644
 vendor/lib64/libpcap.so 0 0 0644
 vendor/lib64/libpda_usdriver.so 0 2000 0755
@@ -3873,6 +3876,7 @@ vendor/lib64/nfc_nci_nxp_snxxx_v2_w.so 0 0 0644
 vendor/lib64/nwk_opt_imp.so 0 0 0644
 vendor/lib64/server_configurable_flags.so 0 0 0644
 vendor/lib64/soundfx 0 2000 0755
+vendor/lib64/soundfx/libOplusAudioxAidl.so 0 0 0644
 vendor/lib64/soundfx/libaecsw.so 0 0 0644
 vendor/lib64/soundfx/libaecsw_mtk.so 0 0 0644
 vendor/lib64/soundfx/libagc1sw.so 0 0 0644
@@ -3899,6 +3903,7 @@ vendor/lib64/soundfx/libldnhncr.so 0 0 0644
 vendor/lib64/soundfx/libloudnessenhanceraidl.so 0 0 0644
 vendor/lib64/soundfx/libnssw.so 0 0 0644
 vendor/lib64/soundfx/libnssw_mtk.so 0 0 0644
+vendor/lib64/soundfx/liboplus_audiox_aidl_shim.so 0 0 0644
 vendor/lib64/soundfx/libpreprocessingaidl.so 0 0 0644
 vendor/lib64/soundfx/libpreprocessingaidl_mtk.so 0 0 0644
 vendor/lib64/soundfx/libpresetreverbsw.so 0 0 0644

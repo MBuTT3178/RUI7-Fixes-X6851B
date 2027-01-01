@@ -51,7 +51,7 @@
         <library name="spatializersw" path="libspatializeraidl.so"/>
         <!-- DOLBY ADD LIBRARY: don't remove it -->
         <!-- DTS ADD LIBRARY: don't remove it -->
-        <library name="oppo_audiox_aidl" path="liboplus_audiox_aidl_shim.so"/>
+        <library name="oplus_audiox_sw" path="liboplus_audiox_aidl_shim.so"/>
     </libraries>
 
     <!-- list of effects to load.
@@ -96,7 +96,7 @@
         <effect name="spatializer" library="spatializersw" uuid="fa81a880-588b-11ed-9b6a-0242ac120002"/>
         <!-- DOLBY ADD UUID: don't remove it -->
         <!-- DTS ADD UUID: don't remove it -->
-        <effect name="oppo_audiox" library="oppo_audiox_aidl" uuid="41f6c0f4-5d8f-11ec-bf63-0242ac130002"/>
+        <effect name="oplusaudiox" library="oplus_audiox_sw" uuid="41f6c0f4-5d8f-11ec-bf63-0242ac130002" type="41f6c0f4-5d8f-11ec-bf63-0242ac130002"/>
     </effects>
 
     <!-- DOLBY ADD STREAM: don't remove it -->

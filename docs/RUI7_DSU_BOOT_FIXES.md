@@ -630,3 +630,36 @@ Result: ~258-306 KB each (vs 3-10 MB originals), ~13x smaller, 8-bit HEVC Main p
 - SCP VoW (existing): `scp_reset_counts` stable; `SCP A is ready`; Google app fails gracefully on `loadPhraseModel`.
 - `vbmeta` and `/data` untouched; only `boot_a` (permissive) and DSU images changed.
 
+
+## Fix 9 - NFC final smali patches + hidden-API whitelist (testkey APK)
+
+After the stock XOS 16 NFC stack was integrated, the testkey-signed `NfcNci.apk` still hit platform-signature permission and hidden-API failures on RUI7. Root causes and fixes in the final APK (`NfcNci_patched6.apk`, md5 `54216ee9fe18f429685b5021f124e2e6`, 6,129,497 B):
+
+- `WalletRoleObserver.<init>` calls `RoleManager.addOnRoleHoldersChangedListenerAsUser`, requiring signature-only `OBSERVE_ROLE_HOLDERS`. Patch: remove that call; make `isWalletRoleFeatureEnabled()` return `false`; make `getDefaultWalletRoleHolder(int)` return `null`; stub `NfcService$NfcAdapterService.getWalletRoleHolder(UserHandle)` to return `null` (it called `RoleManager.getRoleHolders`, requiring signature `MANAGE_ROLE_HOLDERS`).
+- `PreferredServices.<init>` uses hidden `ContentResolver.registerContentObserverAsUser(Uri,Z,ContentObserver,UserHandle)` (`NoSuchMethodError` on targetSdk 36). Patch: replaced both calls with the public 3-arg `registerContentObserver(Uri,Z,ContentObserver)`.
+- `CardEmulationManager` reads hidden `Build$VERSION.DEVICE_INITIAL_SDK_INT` and `WalletRoleObserver` calls hidden `com.android.permission.flags.Flags.crossUserRoleEnabled()`; `RegisteredComponentCache`/`NfcDispatcher` call `ActivityManager.getCurrentUser()` (needs `INTERACT_ACROSS_USERS`). Fix: add `com.android.nfc` to `/system/etc/sysconfig/hiddenapi-package-whitelist.xml` so these hidden APIs resolve; the manifest already requests `INTERACT_ACROSS_USERS` (granted to privileged apps by `privapp-permissions-oplus.xml`), and the existing cross-user broadcast smali patches use `UserHandle.CURRENT` with `INTERACT_ACROSS_USERS_FULL` (granted in the current DSU test via `pm grant`; on a fresh image `INTERACT_ACROSS_USERS` from the whitelist is sufficient for the permission check that requires FULL or INTERACT_ACROSS_USERS).
+- `NfcApplication.checkAndHandleNfcRestart` self-disables NFC after 20 restarts (`persist.nfc.restart.times=20` -> `nfc restart disable, return and set adapter state to off!`). With the APK no longer crashing, reset the prop (`setprop persist.nfc.restart.times 0`) or reinstall the DSU with fresh userdata.
+
+Verified live on DSU: `service list` shows `nfc: [android.nfc.INfcAdapter]`, `dumpsys nfc` shows `mState=on`, process stable, no crash entries after the fix. Known limitation: HCE service binding logs `Permission Denial: ... requires android.permission.BIND_NFC_SERVICE` because that permission is `signature|module` and cannot be granted to a testkey-signed APK; NFC toggle/tag reading works, but tap-to-pay/HCE binding is not available.
+
+## Fix 10 - AudioX/OReality AIDL effect: correct ODM config path + model bins
+
+Root cause: MTK AIDL audio HAL logs `createIEffectMTK: start factory with configFile:/odm/etc/vconfig/audio/audio_effects_config.xml`; it does **not** read `/vendor/etc/audio_effects_config.xml`. Earlier integration edited only the vendor file with entries named `oppo_audiox_aidl`/`oppo_audiox` and no `type=` UUID, so the HAL factory parsed only the stock 19 effects and `com.oplus.audiox` kept retrying `41f6c0f4-5d8f-11ec-bf63-0242ac130002` every ~3 s.
+
+Fix (mirrors OplusAudioxPort `scripts/port_audiox.sh` AIDL mode):
+- Added to `DNA_16/odm/etc/vconfig/audio/audio_effects_config.xml` (and corrected `DNA_16/vendor/etc/audio_effects_config.xml`):
+  - `<library name="oplus_audiox_sw" path="liboplus_audiox_aidl_shim.so"/>`
+  - `<effect name="oplusaudiox" library="oplus_audiox_sw" uuid="41f6c0f4-5d8f-11ec-bf63-0242ac130002" type="41f6c0f4-5d8f-11ec-bf63-0242ac130002"/>`
+- Deployed all 47 `audiox_param` bins from OplusAudioxPort to `DNA_16/odm/etc/audio/audiox_param/` (including missing `HP_MOVIE2.bin`, `SPK_MOVIE2_lvl1..5`, `SPK_MOVIE3_lvl1..5`) and all 22 `spatializer` bins to `DNA_16/odm/etc/spatializer/`; updated `odm_fs_config`/`odm_file_contexts` and `vendor_fs_config`/`vendor_file_contexts` for new files.
+- Result in logcat: `AHAL_EffectConfig` parses ODM config, `AHAL_EffectFactory` loads `/vendor/lib64/soundfx/liboplus_audiox_aidl_shim.so` (`OplusAudioxAidlShim Initialized`), `EffectsFactoryHalAidl with 20 nonProxyEffects`; `createEffect: UUID 41f6c0f4...`; `AudioEffect set() OK effect: OplusAudioX`; no retry loop and no `-999` model-load failures. `dumpsys media.audio_flinger` shows the `OplusAudioX` effect chain attached to `AudioOut_15`.
+
+## Fix 11 - Live wallpapers: ColorfulEngine hidden-API crash + decoder size limit
+
+Two root causes for blank live wallpapers (static wallpapers were unaffected):
+
+1. `com.heytap.colorfulengine` crash loop: `FATAL EXCEPTION ... NoSuchMethodError: No static method asInterface(Landroid/os/IBinder;)Landroid/app/IActivityManager; in class Landroid/app/IActivityManager$Stub` at `rd.b.h` <- `ColorfulWallpaperService.onCreate`. Caused by hidden-API restriction on the platform-signed? app. Fix: add `com.heytap.colorfulengine` to `/system/etc/sysconfig/hiddenapi-package-whitelist.xml` (also `com.android.nfc`).
+2. Decoder capability: `dumpsys media.player` reports `c2.mtk.hevc.decoder` `size-range = "16x16-2560x1440"` (portrait allowed up to 1440x2560, 1080p60 performance point). The ColorOS15 and Nature live wallpapers are 2160x2400@60 Main10 side-by-side color+mask videos (`ColorOS15006_with_mask.mp4`, `Nature005_with_mask.mp4`); MediaCodec logs `NoSupport [sizeAndRate.support, 2160x2400x59.98612976074219]` and `Decoder init failed: c2.mtk.hevc.decoder`. Fix: transcoded both to 1296x1440@60 8-bit HEVC Main (`yuv420p`, `libx265`, CRF 20, `-an`, preserve 9:10 aspect so both color/mask halves stay aligned):
+   - `ColorOS15006_with_mask.mp4`: 27,768,757 B -> 296,438 B
+   - `Nature005_with_mask.mp4`: 47,666,956 B -> 1,537,334 B
+   `realme_wallpaper_a1..a5.mp4` are 1080x2352@60 8-bit Main (fits portrait 1440x2560 cap) from the earlier transcode.
+   Verified live: with hidden-API exemption + 1296x1440 video, ColorfulEngine logs `onDownstreamSizeChanged [1296,1440]`, `onRenderedFirstFrame`, `onPlayerStateChanged ... READY`, no `NoSupport`/decoder error; screenshot shows the live wallpaper rendered on lock and home screens. Note live wallpapers play once on lock-screen/AOD entry and hold the last frame; repeated video swaps during testing caused transient wallpaper changes.

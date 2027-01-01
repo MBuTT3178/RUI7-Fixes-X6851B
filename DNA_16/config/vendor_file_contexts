@@ -2746,6 +2746,7 @@
 /vendor/lib64/libIMGegl\.so u:object_r:same_process_hal_file:s0
 /vendor/lib64/libImageEval\.so u:object_r:vendor_file:s0
 /vendor/lib64/libJpgEncPipe\.so u:object_r:vendor_file:s0
+/vendor/lib64/libMNN\.so u:object_r:vendor_file:s0
 /vendor/lib64/libMcClient\.so u:object_r:vendor_file:s0
 /vendor/lib64/libMtkSpeechEnh\.so u:object_r:vendor_file:s0
 /vendor/lib64/libMtkSpeechEnh_swb\.so u:object_r:vendor_file:s0
@@ -2910,6 +2911,7 @@
 /vendor/lib64/libbt-vendor\.so u:object_r:vendor_file:s0
 /vendor/lib64/libbwc\.so u:object_r:vendor_file:s0
 /vendor/lib64/libc\+\+\.so u:object_r:same_process_hal_file:s0
+/vendor/lib64/libc\+\+_shared_oplus\.so u:object_r:vendor_file:s0
 /vendor/lib64/libcalculatesharpness\.so u:object_r:vendor_file:s0
 /vendor/lib64/libcam3_aidltranserverengine\.so u:object_r:vendor_file:s0
 /vendor/lib64/libcam3_featureprop\.so u:object_r:vendor_file:s0
@@ -3322,6 +3324,7 @@
 /vendor/lib64/libnxp_extamp_intf\.so u:object_r:vendor_file:s0
 /vendor/lib64/libocs_mtk_arsi\.so u:object_r:vendor_file:s0
 /vendor/lib64/liboemcrypto\.so u:object_r:vendor_file:s0
+/vendor/lib64/liboplus_audiox\.so u:object_r:vendor_file:s0
 /vendor/lib64/libpaytrigger\.trustonic\.so u:object_r:vendor_file:s0
 /vendor/lib64/libpcap\.so u:object_r:vendor_file:s0
 /vendor/lib64/libpda_usdriver\.so u:object_r:vendor_file:s0
@@ -3874,6 +3877,7 @@
 /vendor/lib64/nwk_opt_imp\.so u:object_r:vendor_file:s0
 /vendor/lib64/server_configurable_flags\.so u:object_r:vendor_file:s0
 /vendor/lib64/soundfx u:object_r:vendor_file:s0
+/vendor/lib64/soundfx/libOplusAudioxAidl\.so u:object_r:vendor_file:s0
 /vendor/lib64/soundfx/libaecsw\.so u:object_r:vendor_file:s0
 /vendor/lib64/soundfx/libaecsw_mtk\.so u:object_r:vendor_file:s0
 /vendor/lib64/soundfx/libagc1sw\.so u:object_r:vendor_file:s0
@@ -3900,6 +3904,7 @@
 /vendor/lib64/soundfx/libloudnessenhanceraidl\.so u:object_r:vendor_file:s0
 /vendor/lib64/soundfx/libnssw\.so u:object_r:vendor_file:s0
 /vendor/lib64/soundfx/libnssw_mtk\.so u:object_r:vendor_file:s0
+/vendor/lib64/soundfx/liboplus_audiox_aidl_shim\.so u:object_r:vendor_file:s0
 /vendor/lib64/soundfx/libpreprocessingaidl\.so u:object_r:vendor_file:s0
 /vendor/lib64/soundfx/libpreprocessingaidl_mtk\.so u:object_r:vendor_file:s0
 /vendor/lib64/soundfx/libpresetreverbsw\.so u:object_r:vendor_file:s0
