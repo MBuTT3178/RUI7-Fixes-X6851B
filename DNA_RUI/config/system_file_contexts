@@ -12039,8 +12039,6 @@
 /system/system/lib64/libnetlink\.so u:object_r:system_lib_file:s0
 /system/system/lib64/libnetutils\.so u:object_r:system_lib_file:s0
 /system/system/lib64/libneuralnetworks_packageinfo\.so u:object_r:system_lib_file:s0
-/system/system/lib64/libnfc-nci\.so u:object_r:system_lib_file:s0
-/system/system/lib64/libnfc_nci_jni\.so u:object_r:system_lib_file:s0
 /system/system/lib64/libnix\.dylib\.so u:object_r:system_lib_file:s0
 /system/system/lib64/libnl\.so u:object_r:system_lib_file:s0
 /system/system/lib64/libnq330nfc_nci\.so u:object_r:system_lib_file:s0

@@ -186,21 +186,21 @@ The stock ODM `file_contexts` labels several Oplus service binaries as generic `
 
 `DNA_RUI/system_ext/etc/init/self_init_theia_screen_monitor.rc` starts a `oneshot` service on `sys.boot_completed=1` when `ro.debuggable=1` (`DNA_RUI/system_ext/etc/build.prop` has `ro.debuggable=1`) and `ro.vendor.oplus.display.cwb.display_id=0` (`DNA_16/odm/build.prop`). The stock XOS 16 vendor has no CWB HAL binary, so the monitor polls `vendor.oplus.hardware.cwb.ICwbService/default` every second forever. The `start theia_screen_monitor` action is commented out in the repo copy; the service definition remains.
 
-### NFC crash loop (`com.android.nfc`) and `OplusNFC` module integration
+### NFC crash loop (`com.android.nfc`) and `OplusNFC` module integration (reverted after DSU test)
 
-After boot stabilises, the remaining repeating log noise is `com.android.nfc` restarting every ~1 s during DSU boot:
+Initial DSU boot crash loop (before the Oplus AIDL NFC HAL was added to `DNA_16`):
 
 ```
 NfcChipManager.getChipVersion -> vendor.oplus.hardware.nfc.V1_0.IOplusNfc.getService -> NoSuchElementException
 ```
 
-The RUI `NfcNci.apk` (v16.0.0.250924, 13,595,926 bytes, sha256 `0d83edc3a946898fd13cd1dc73b01daf6aee15f08b1c40fcedee656a439dbee9`) first looks up the AIDL service `vendor.oplus.hardware.nfc.IOplusNfc/default`; only if that is null does it call HIDL `vendor.oplus.hardware.nfc@1.0::IOplusNfc.getService()`. The try/catch around the HIDL call only catches `RemoteException`, not the `NoSuchElementException` thrown when the HIDL service is absent. It also selects chipset-specific JNI library names in `getLibraryName()` (`sn100nfc_nci`, `thn31nfc_nci`, `st54nfc_nci`, `nq330nfc_nci`).
+The RUI `NfcNci.apk` (v16.0.0.250924, 13,595,926 bytes, sha256 `0d83edc3a946898fd13cd1dc73b01daf6aee15f08b1c40fcedee656a439dbee9`) first looks up the AIDL service `vendor.oplus.hardware.nfc.IOplusNfc/default`; only if that is null does it call HIDL `vendor.oplus.hardware.nfc@1.0::IOplusNfc.getService()`. The try/catch around the HIDL call only catches `RemoteException`, not the `NoSuchElementException` thrown when the HIDL service is absent. It selects chipset-specific JNI library names in `getLibraryName()` (`sn100nfc_nci`, `thn31nfc_nci`, `st54nfc_nci`, `nq330nfc_nci`). Its `com/oplus/nfc/ndkhelper/*` classes (including `ST54HalHelper`) are already present in the original APK, and `libst54nfc_nci.so` is self-contained (exports `JNI_OnLoad` and the JNI helpers; `DT_NEEDED` only platform libs).
 
-`DNA_16` ODM ships the Oplus AIDL service (`/odm/bin/hw/vendor.oplus.hardware.nfc_aidl-service`, rc service `oplusnfc_aidl_hal_service`, manifest `manifest_oplus_nfc_aidl.xml`: `vendor.oplus.hardware.nfc` / `IOplusNfc` / version 2 / `default`), so on DSU the AIDL lookup should succeed before the HIDL path is reached - verify `service list | grep vendor.oplus.hardware.nfc` after boot.
+`DNA_16` ODM ships the Oplus AIDL service (`/odm/bin/hw/vendor.oplus.hardware.nfc_aidl-service`, rc service `oplusnfc_aidl_hal_service`, manifest `manifest_oplus_nfc_aidl.xml`: `vendor.oplus.hardware.nfc` / `IOplusNfc` / version 2 / `default`), which was confirmed running/registered on DSU; `NfcChipManager.getChipVersion` returned `5` from it.
 
-#### Kitchen change: `DNA_RUI` system image (`system.img`)
+#### Attempted change: `OplusNFC.zip` module files in `DNA_RUI` (reverted)
 
-Integrated the four files from the `OplusNFC.zip` module (by `xiayap`; `module.prop`: `id=nfcoplus`, `author=xiayap`, `version=V1`, "Fixes NFC For NXP, ST, And TMS NFC Hardware using universal NfcNci libs from Transsion") into the `DNA_RUI` kitchen tree. The kitchen's system image tree is rooted at `/data/DNA/DNA_RUI/system` and contains the Android `/system` directory as `system/system/...`:
+The four files from `OplusNFC.zip` (by `xiayap`; `module.prop`: `id=nfcoplus`, `author=xiayap`, `version=V1`, "Fixes NFC For NXP, ST, And TMS NFC Hardware using universal NfcNci libs from Transsion") were integrated into the `DNA_RUI` system tree and DSU-tested:
 
 | Module file | Kitchen destination | Size | sha256 |
 |---|---|---|---|
@@ -221,8 +221,25 @@ Integrated the four files from the `OplusNFC.zip` module (by `xiayap`; `module.p
     - `/system/system/lib64/libnfc_nci_jni\.so u:object_r:system_lib_file:s0`
   - The existing entries for `system/system/priv-app/NfcNci/NfcNci.apk` and `system/system/etc/permissions/NfcNci.xml` are reused unchanged.
 - Originals backed up on device at `/data/local/tmp/fix_backup_20270101/nfc_rui/` (`NfcNci.apk.orig`, `NfcNci.xml.orig`, `system_fs_config.orig`, `system_file_contexts.orig`).
-- **Not yet tested in DSU**; requires rebuilding `system.img` from `/data/DNA/DNA_RUI/system`. If the AIDL `IOplusNfc/default` service is not actually registered in DSU, the APK's HIDL fallback can still throw `NoSuchElementException`; check that service first if the crash loop continues.
 - Because this is baked into the DSU system image rather than installed as a global KernelSU module, it does not affect stock boot.
+
+**DSU test result (failed, reverted):** every ~3.4 s the module APK started, `NfcChipManager` logged `getChipVersion: 5`, loaded its universal `libnfc_nci_jni.so`, entered `nfcManager_getProprietaryCaps: enter` and 1.001 s later failed with `nfcManager_getProprietaryCaps: Timed out waiting for a response to get caps`. The ST stack then logged `nfc_ncif_cmd_timeout` -> `nfaDeviceManagementCallback: NFA_DM_NFCC_TIMEOUT_EVT; abort` -> `nfaDeviceManagementCallback: crash NFC service` -> `NativeNfcManager.notifyCommandTimeout` -> `NfcService.storeNativeCrashLogs(NfcService.java:6985)` throwing:
+
+```
+java.lang.AbstractMethodError: abstract method "void com.android.nfc.DeviceHost.dump(java.io.PrintWriter, java.io.FileDescriptor)"
+  on receiver java.lang.Class<com.android.nfc.dhimpl.StNativeNfcManager>
+```
+
+The module APK's refactored `StNativeNfcManager extends NativeNfcManager implements StDeviceHost` lacks the two-argument `dump(PrintWriter, FileDescriptor)`, while `DeviceHost` (from the newer module APK/framework) declares it. The RUI original APK's `StNativeNfcManager extends Object implements StDeviceHost` implements it. The module libraries are also Transsion/SN100-derived (timeout string above) and do not talk to the ST54 AIDL HAL the way the RUI chip library does.
+
+#### Revert applied to `DNA_RUI` (kitchen + repo)
+
+- Restored original RUI `system/system/priv-app/NfcNci/NfcNci.apk`: 13,595,926 bytes, `0:0`, `0644`, sha256 `0d83edc3a946898fd13cd1dc73b01daf6aee15f08b1c40fcedee656a439dbee9`.
+- Restored original RUI `system/system/etc/permissions/NfcNci.xml`: 2,277 bytes, `0:0`, `0644`, sha256 `64f269c83841debf702b41330784447edea74ba2baa71100c3c78bc6576df497`.
+- Deleted the two module-only libraries (they were never in the original RUI tree): `system/system/lib64/libnfc-nci.so` and `system/system/lib64/libnfc_nci_jni.so`.
+- Restored `DNA_RUI/config/system_fs_config` (961,768 bytes, sha256 `a42eee308b347c54156eb8465a0cb07ddd7a9175df071183e0fd51fb4d78dc09`) and `DNA_RUI/config/system_file_contexts` (1,213,650 bytes, sha256 `05fe81c9fd5088e6c85b92de47d6c3e5902014f547fd816cead3969a349fa9d8`) to originals (removes the two inserted `libnfc` entries; all NfcNci entries unchanged). Repo copies were pulled back from the restored device files.
+- Kept all RUI chip-specific libraries untouched: `libst54nfc_nci.so` (`fc19480c6040725f9e3c2b165c0c0f95751907467ce9c94f82da564c4e4d53cd`), `libsn100nfc_nci.so` (`6b870fee82f92501f55f6c66d6f056fe9aab261bf46b535cf031b6a76f2b423f`), `libnq330nfc_nci.so` (`145b40624bad4108050db2c783b2770fdb4dc1b6f25ef78312d523b33e2063d7`), `libthn31nfc_nci.so` (`070eadaa79a99d614017abe0d5afdf5e7a21d69497753e9822d79c043468b903`), `vendor.oplus.hardware.nfcExtns-V1-ndk.so` (`32d93ac4fb71a3979f2394d0d26da0506e9112af0d4c700599b8ec60c317b49b`), and all `DNA_16` Xia NFC AIDL/Extns HAL files.
+- **Not yet re-tested in DSU**; requires rebuilding `system.img` from `/data/DNA/DNA_RUI/system` with the restored config/contexts. On the next DSU boot verify `com.android.nfc` stays alive, loads `libst54nfc_nci.so`, and has no `AbstractMethodError` / `nfc_ncif_cmd_timeout` lines.
 
 ## Xia-s-Projekt Oplus HAL feature batch (sensorfeature, gameopt, urcc, rpmh, touch, orms, charger, NFC)
 
@@ -303,9 +320,41 @@ Backups of the pre-batch `DNA_16` files were taken at `/data/local/tmp/fix_backu
 - **gameopt V2 vs RUI expecting V1**: Xia's manifest declares `IGameOptHalService` version 2 while RUI's ODM manifest expected version 1. AIDL clients compiled against V1 should interoperate with a V2 service, but test game mode/performance features.
 - **touch V2 + RUI manifest**: device touch drivers are `focaltech_ft3683g` + `adaptive_ts`; test touch, gestures, screen-off gestures, and face unlock. The stock XOS 16 vendor/ODM gesture stack and RUI face unlock may still have limitations unrelated to the HAL.
 - **sensorfeature config path**: stock `DNA_16` has `/odm/etc/vconfig/sensor/sensor_config.json` but no `/odm/etc/sensor/`, while RUI has `/odm/etc/sensor/sensor_config.json`. The service may start but RUI sensor feature configuration may need a follow-up path/file.
-- **NFC**: test together with the `OplusNFC` `NfcNci` replacement from the system image. Verify `oplusnfc_aidl_hal_service` and `nfcExtnsService` start and that `com.android.nfc` no longer crash-loops.
+- **NFC**: Xia AIDL/Extns HALs verified running/registered on DSU; system side reverted to the original RUI `NfcNci.apk` + `libst54nfc_nci.so` (see the NFC section). Re-test together after rebuilding `system.img`; verify `oplusnfc_aidl_hal_service` and `nfcExtnsService` start and that `com.android.nfc` stays alive without native crashes.
 - **OplusAudioxPort** has not been downloaded or integrated; it remains an optional later audio parity step.
 - Recovery/OTA safety unchanged: do not flash `vbmeta`, do not wipe `/data`; rebuild `odm.img` only for this batch (plus `system.img`/`system_ext.img` for the NFC and theia fixes).
+
+---
+
+## DSU runtime lag / periodic "shutter" investigation
+
+After the feature HAL batch booted, the DSU UI showed app-animation lag and a periodic ~3 s "shutter"/stutter. Screen-on probes on DSU found:
+
+- Load average ~18-19; `kworker/u32:0+SCP_RESET_WQ` spiked to ~148% CPU; memory 11,289M/11,535M used (~246M free); thermal ~36-43 C; CPU frequencies little 500 MHz / big ~2.0 GHz; 120 Hz display mode active; animator scale unset, window/transition 1.0.
+- Logcat spikes of ~600-720 lines every ~3 s aligned with two repeating sources:
+
+### 1. NFC crash/restart loop every ~3.4 s (fixed system-side by the NFC revert above)
+
+Each cycle spawned a new `com.android.nfc` PID (`9989`, `10047`, `10113`, ...), burst hundreds of lines from the ST HAL PID (`android.hardware.nfc-service-st`, 1,430 lines in 10 s), and aborted with `nfc_ncif_cmd_timeout` -> `NFA_DM_NFCC_TIMEOUT_EVT` -> `AbstractMethodError` on `DeviceHost.dump`. The module-side fix and revert are documented in the NFC section; the collision with the ST HAL's `getProprietaryCaps` timeout was the system-side cause.
+
+### 2. Ultrasound proximity pulsing every ~1.68 s (still present, not yet changed)
+
+DSU logcat showed, every ~1.67-1.68 s:
+
+```
+UltrasoundRecovery: readUsndScpCallbakThread, ultra scp ready
+UltrasoundRecovery: ultra scp stop
+AudioALSAUltrasoundOutOfCallController startInternal()
+AudioALSAHardwareResourceManager +startOutputDevice new_devices=0x2
+AudioSmartPaController +dspOnBoardSpeakerOn
+rt_extamp rt_extamp_speakerOn
+```
+
+The audio HAL PID (1190, thread 2111) toggled the speaker amplifier and mic on and off for ~45 ms per pulse. Cause on the framework side: RUI SystemUI (`com.oplus.systemui.preventmode.ProximitySensorEventListener` / `ThresholdSensorImpl$1`) periodically registers and unregisters the virtual `Elliptic Proximity` sensor with 20 ms sampling; the vendor sensor HAL backs it with ultrasound SCP. No active sensor client held `Elliptic Proximity` during the pulses; other active sensors were `lsm6dsvq_acc`, `significant`, `step_count`, `dev_orient`, `aw9610x_sar`.
+
+Stock XOS 16 comparison: an 8 s screen-on logcat capture on stock had **0** `UltrasoundRecovery` lines and no NFC restart lines, so both periodic effects are DSU/RUI-specific even though stock and DSU share the same ODM props (`ro.tr_audio.ultrasound.support=1`, `ro.vendor.audio.usndantitouch=true`, `ro.vendor.tran.midtest.ultrasound_proximity=1`, `ro.odm.tr_audio.midtest_ultrasound.support=1`, `vendor.sensors.dynamic_sensor_op_timeout_ms=1600` in `/odm/etc/build.prop`; `DNA_16/odm/etc/build.prop` is byte-identical for these lines).
+
+**Status:** no config change applied for the ultrasound pulsing yet. It should be re-measured after the NFC revert. If the shutter persists, candidate tests (each needs a DSU boot to verify) are: disabling the RUI prevent-mode proximity listener / Elliptic sensor request, or setting `ro.vendor.audio.usndantitouch=false` / `ro.vendor.tran.midtest.ultrasound_proximity=0` in `DNA_16/odm/etc/build.prop` (trade-off: may affect in-call ultrasound proximity / anti-touch behavior, so test calls before keeping it).
 
 ---
 
@@ -337,7 +386,7 @@ Rebuild from the updated `/data/DNA/DNA_16/vendor` tree (adds `lib64/vendor.oplu
 
 ### `system.img` (DNA_RUI)
 
-Rebuild from the updated `/data/DNA/DNA_RUI/system` tree after adding the `OplusNFC` files (`system/system/priv-app/NfcNci/NfcNci.apk`, `system/system/lib64/libnfc-nci.so`, `system/system/lib64/libnfc_nci_jni.so`, `system/system/etc/permissions/NfcNci.xml`) and the updated config files (`DNA_RUI/config/system_fs_config`, `DNA_RUI/config/system_file_contexts`). Use the exact `mkfs.erofs` options recorded in `DNA_RUI/config/system_fs_options` (UUID `933a9d29-c08b-5797-a997-65c4dc532f1a`, `-zlz4hc -C 16384 -T 1789040499`, `--fs-config-file=.../system_fs_config`, `--file-contexts=.../system_file_contexts`).
+Rebuild from `/data/DNA/DNA_RUI/system` with the NFC revert applied: original RUI `system/system/priv-app/NfcNci/NfcNci.apk` and `system/system/etc/permissions/NfcNci.xml` restored, `system/system/lib64/libnfc-nci.so` and `system/system/lib64/libnfc_nci_jni.so` absent (module files removed), and restored config files `DNA_RUI/config/system_fs_config` / `DNA_RUI/config/system_file_contexts` (original hashes in the NFC section). Use the exact `mkfs.erofs` options recorded in `DNA_RUI/config/system_fs_options` (UUID `933a9d29-c08b-5797-a997-65c4dc532f1a`, `-zlz4hc -C 16384 -T 1789040499`, `--fs-config-file=.../system_fs_config`, `--file-contexts=.../system_file_contexts`).
 
 ### `system_ext.img` (DNA_RUI)
 
@@ -355,7 +404,8 @@ After rebuilding `odm.img`/`vendor.img` and `system.img`/`system_ext.img`, reins
 - `system_server` no longer blocks in `BpSurfaceComposer::createConnection` / watchdog-restarts after boot.
 - `getprop sys.boot_completed` = `1` stays stable, and `service list` includes `vendor.oplus.hardware.displaycolorfeature.IDisplayColorFeature/default`.
 - `getprop init.svc.oplus.performance.hal.service-1-0` = `running`, no `CgroupGetControllerPath` linker errors, and `service list` includes `vendor.oplus.hardware.performance.IPerformance/default` (after installing the Xia performance binary and repacking `odm.img`).
-- NFC test (after rebuilding `system.img` with the `OplusNFC` files): `service list | grep -E 'vendor.oplus.hardware.nfc|android.hardware.nfc'` shows both `vendor.oplus.hardware.nfc.IOplusNfc/default` and `android.hardware.nfc.INfc/default`; `ps -A | grep com.android.nfc` shows a stable PID; `logcat` has no `NfcChipManager.getChipVersion` / `NoSuchElementException` crash loop.
+- NFC test (after rebuilding `system.img` with the reverted original RUI `NfcNci.apk`/`NfcNci.xml` and module libs removed): `service list | grep -E 'vendor.oplus.hardware.nfc|android.hardware.nfc'` shows both `vendor.oplus.hardware.nfc.IOplusNfc/default` and `android.hardware.nfc.INfc/default`; `ps -A | grep com.android.nfc` shows a stable PID; `logcat` has no `NoSuchElementException`, no `nfcManager_getProprietaryCaps` timeout, no `nfc_ncif_cmd_timeout`, and no `AbstractMethodError`; `/proc/<pid>/maps` of `com.android.nfc` includes `libst54nfc_nci.so`.
+- Lag/shutter test (after rebuilding `system.img`): re-run a 10 s screen-on `logcat` + `top`/`uptime` probe; confirm no periodic `com.android.nfc` PID churn and check whether the ~1.68 s `UltrasoundRecovery` pulses persist (see the lag/shutter section).
 - Feature HAL batch (after rebuilding `odm.img`): check `getprop` for `init.svc.vendor.oplusSensor-aidl-1`, `init.svc.gameopt_hal_service-1-0`, `init.svc.vendor.urcc-hal-aidl`, `init.svc.oplus.rpmh.hal.service-1-0`, `init.svc.vendor.touch-aidl-1`, `init.svc.vendor.oplus.ormsHalService-aidl-default`, `init.svc.oplus_charger_hal_service`, `init.svc.oplusnfc_aidl_hal_service`, `init.svc.nfcExtnsService` = `running`; `service list` includes `vendor.oplus.hardware.oplusSensor.ISensorFeature/default`, `vendor.oplus.hardware.gameopt.IGameOptHalService/default`, `vendor.oplus.hardware.urcc.IUrcc/default`, `vendor.oplus.hardware.rpmh.IRpmh/default`, `vendor.oplus.hardware.touch.IOplusTouch/default`, `vendor.oplus.hardware.ormsHalService.IOrmsAidlHalService/default`, `vendor.oplus.hardware.charger.ICharger/default`. Confirm `dmesg`/pstore has no `Could not find` / VINTF conflict for the new fragments and `sys.boot_completed` stays `1`.
 - Recovery `/tmp/recovery.log` has no `E:` lines; `/data` decrypts normally.
 - `vbmeta` and `/data` are untouched; only `boot_a` (permissive boot) and the DSU ODM/vendor/system_ext images are changed.
@@ -366,7 +416,7 @@ After rebuilding `odm.img`/`vendor.img` and `system.img`/`system_ext.img`, reins
   - [`oplus-displaycolorfeature-hal`](https://github.com/Xia-s-Projekt/oplus-displaycolorfeature-hal) release `prod-20261128` (missing `IDisplayColorFeature` HAL).
   - [`oplus-performance-hal`](https://github.com/Xia-s-Projekt/oplus-performance-hal) release `prod-20261128` (stock ODM performance binary fails to link on RUI7 `libprocessgroup.so`; its manifest-version-aware profile resolver reports V2 for the existing version-2 ODM manifest).
   - [`oplus-stability-hal`](https://github.com/Xia-s-Projekt/oplus-stability-hal) was reviewed but intentionally not installed; the stock version-2 `oplus_project` binary works.
-- **xiayap** for the `OplusNFC` module (`OplusNFC.zip`; `module.prop`: `id=nfcoplus`, `author=xiayap`, `version=V1`; universal Transsion NfcNci libs for NXP/ST/TMS). Not redistributed here; see the file hashes in the NFC section.
+- **xiayap** for the `OplusNFC` module (`OplusNFC.zip`; `module.prop`: `id=nfcoplus`, `author=xiayap`, `version=V1`; universal Transsion NfcNci libs for NXP/ST/TMS). It was integrated and DSU-tested, then reverted because the module APK's `StNativeNfcManager` lacks the two-arg `DeviceHost.dump` and its universal NCI library times out `getProprietaryCaps` against the ST HAL; credited for the reference/investigation. Not redistributed here; see the file hashes in the NFC section.
 - Original RUI7 port trees (`DNA_RUI`) for the existing `vendor.oplus.hardware.displaycolorfeature-V1-ndk.so` interface library and displaycolorfeature VINTF fragment.
 - **Xia-s-Projekt feature HAL batch** (all release assets SHA-256 verified; full asset/binary hashes in the feature batch section):
   - [`oplus-sensorfeature-hal`](https://github.com/Xia-s-Projekt/oplus-sensorfeature-hal) `prod-20261128` (`oplus-sensorfeature-odm.zip`) - new `ISensorFeature/default` binary/rc/manifest.

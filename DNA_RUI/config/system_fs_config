@@ -12038,8 +12038,6 @@ system/system/lib64/libnetdutils.so 0 0 0644
 system/system/lib64/libnetlink.so 0 0 0644
 system/system/lib64/libnetutils.so 0 0 0644
 system/system/lib64/libneuralnetworks_packageinfo.so 0 0 0644
-system/system/lib64/libnfc-nci.so 0 0 0644
-system/system/lib64/libnfc_nci_jni.so 0 0 0644
 system/system/lib64/libnix.dylib.so 0 0 0644
 system/system/lib64/libnl.so 0 0 0644
 system/system/lib64/libnq330nfc_nci.so 0 0 0644
