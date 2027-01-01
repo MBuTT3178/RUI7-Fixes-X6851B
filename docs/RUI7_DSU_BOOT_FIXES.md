@@ -663,3 +663,28 @@ Two root causes for blank live wallpapers (static wallpapers were unaffected):
    - `Nature005_with_mask.mp4`: 47,666,956 B -> 1,537,334 B
    `realme_wallpaper_a1..a5.mp4` are 1080x2352@60 8-bit Main (fits portrait 1440x2560 cap) from the earlier transcode.
    Verified live: with hidden-API exemption + 1296x1440 video, ColorfulEngine logs `onDownstreamSizeChanged [1296,1440]`, `onRenderedFirstFrame`, `onPlayerStateChanged ... READY`, no `NoSupport`/decoder error; screenshot shows the live wallpaper rendered on lock and home screens. Note live wallpapers play once on lock-screen/AOD entry and hold the last frame; repeated video swaps during testing caused transient wallpaper changes.
+
+## Fix 12 - Speaker audio silent: ODM audio tuning path fallback (I2S3 / rt_extamp instead of ADDA_DL)
+
+Symptoms: media plays (BitChord shows `PLAYING`, AudioFlinger runs `AudioOut_15`, `OplusAudioX` processes frames) but no sound from the speaker; stock XOS 16 audio works. DSU logcat showed the HAL selecting `ApplyDeviceTurnonSequenceByName() DeviceName = PLAYBACK3_TO_I2S3` and `rt_extamp_speakerOn: set Volume_Ctrl fail`, with no MT6369/ADDA playback events in dmesg.
+
+Root cause: the stock ODM prop file `/odm/etc/build.prop` line 47 contains a **relative** path:
+
+```
+persist.vendor.audio.tuning.def_path=odm/etc/vconfig/audio/audio_param/.
+```
+
+(missing the leading `/`). On a fresh DSU userdata the MTK `libaudio_param_parser-vnd.so` rejects/falls back from that path and stores `/vendor/etc/audio_param/.` in `persist.vendor.audio.tuning.def_path`. The vendor default tuning file `/vendor/etc/audio_param/AudioParamOptions_vext.xml` has `MTK_AUDIO_SPEAKER_PATH=smartpa_richtek_rt5512`, whereas the device-specific ODM tuning `/odm/etc/vconfig/audio/audio_param/AudioParamOptions_vext.xml` has `MTK_AUDIO_SPEAKER_PATH=int_lo_buf` (and ~30 other tuning files differ). With the wrong value the HAL loads the Richtek `rt_extamp` path (not the AW87390 on this board), picks `PLAYBACK3_TO_I2S3` and never enables the MT6369 codec/speaker path, so the speaker is silent.
+
+Fix:
+- `DNA_16/odm/etc/build.prop`: corrected to `persist.vendor.audio.tuning.def_path=/odm/etc/vconfig/audio/audio_param/.` (absolute path).
+- `DNA_RUI/system/system/etc/init/audio_tuning_path.rc`: `on post-fs-data` sets `persist.vendor.audio.tuning.def_path /odm/etc/vconfig/audio/audio_param/.` before the audio HAL starts, so existing DSU userdata that already persisted the fallback value is also fixed. Added entries to `DNA_RUI/config/system_fs_config` and `DNA_RUI/config/system_file_contexts`.
+- Rebuild `system.img` (`DNA_RUI`) and `odm.img` (`DNA_16`). Immediate test on current DSU (no rebuild): `setprop persist.vendor.audio.tuning.def_path /odm/etc/vconfig/audio/audio_param/.` then `setprop ctl.restart vendor.audio-hal-aidl`.
+
+Verified live on DSU after the prop change + HAL restart:
+- logcat: `ApplyDeviceTurnonSequenceByName() DeviceName = PLAYBACK3_TO_ADDA_DL`, then `dual_speaker_output` and `ext_speaker_output`; `rt_extamp` errors gone.
+- dmesg: `mtk_adda_dl_event(), name ADDA Playback Enable`, `mt6855_mt6369_spk_amp_event(), event 2`, `tran_audio_pa_switch g_audio_pa_type(2), pa_open_value(1)`, AW87xxx `aw_profile: Music` (both `[3-0058]` and `[3-0059]` regs `0x01=0x07`, `0x0A=0x2b/0x43`).
+- `OplusAudioX` effect chain (`OplusAudioxEffect_AIDL: process()`) still processes every 2048-frame buffer; OReality/AudioX is not the cause of the silent speaker. User confirmed audible sound (`I CAN HEAR IT`).
+- `LowCallVol.zip` is unrelated (only call `SpeechVol_AudioParam.xml`; already present in `/vendor`).
+
+Credits: **@KanaWesleyYamada** and **https://t.me/UniversityKanagawaPort**.

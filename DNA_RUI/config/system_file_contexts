@@ -10248,6 +10248,7 @@
 /system/system/etc/init/apexd\.rc u:object_r:system_file:s0
 /system/system/etc/init/atrace\.rc u:object_r:system_file:s0
 /system/system/etc/init/audioserver\.rc u:object_r:system_file:s0
+/system/system/etc/init/audio_tuning_path\.rc u:object_r:system_file:s0
 /system/system/etc/init/blank_screen\.rc u:object_r:system_file:s0
 /system/system/etc/init/bluetooth\.rc u:object_r:system_file:s0
 /system/system/etc/init/bootanim\.rc u:object_r:system_file:s0

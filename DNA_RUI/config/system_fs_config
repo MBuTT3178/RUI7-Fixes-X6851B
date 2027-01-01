@@ -10247,6 +10247,7 @@ system/system/etc/init/android.system.suspend-service.rc 0 0 0644
 system/system/etc/init/apexd.rc 0 0 0644
 system/system/etc/init/atrace.rc 0 0 0644
 system/system/etc/init/audioserver.rc 0 0 0644
+system/system/etc/init/audio_tuning_path.rc 0 0 0644
 system/system/etc/init/blank_screen.rc 0 0 0644
 system/system/etc/init/bluetooth.rc 0 0 0644
 system/system/etc/init/bootanim.rc 0 0 0644

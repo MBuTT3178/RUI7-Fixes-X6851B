@@ -1,0 +1,11 @@
+# RUI7 DSU X6851B speaker-audio fix.
+# The stock XOS 16 /odm/etc/build.prop ships a relative path:
+#   persist.vendor.audio.tuning.def_path=odm/etc/vconfig/audio/audio_param/.
+# (missing the leading '/').  On a fresh DSU userdata the MTK audio HAL rejects
+# that path, falls back to /vendor/etc/audio_param, reads
+# MTK_AUDIO_SPEAKER_PATH=smartpa_richtek_rt5512 and routes speaker playback to
+# I2S3 with the wrong rt_extamp driver, so no sound comes out of the speaker.
+# Force the device-specific ODM tuning directory (int_lo_buf -> ADDA_DL +
+# AW87xxx speaker amp) before the audio HAL starts.
+on post-fs-data
+    setprop persist.vendor.audio.tuning.def_path /odm/etc/vconfig/audio/audio_param/.
