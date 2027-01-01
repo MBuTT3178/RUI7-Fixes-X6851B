@@ -1,12 +1,12 @@
-# RUI7 DSU Boot Fixes — Infinix X6851B (MT6855)
+# RUI7 DSU Boot Fixes - Infinix X6851B (MT6855)
 
 Port: Realme UI 7 (Android 16) system / system_ext / product on stock Infinix XOS 16.3.0.130SP09 vendor + odm via DSU Extended (root, multi-partition `out.zip`).
 
-After initial DSU installation, booting the DSU hung at the Realme/Infinix boot logo. Capturing `/sys/fs/pstore/console-ramoops-0` from OrangeFox recovery revealed two separate blockers.
+After initial DSU installation, booting the DSU hung at the Realme/Infinix boot logo. Capturing `/sys/fs/pstore/console-ramoops-0` from OrangeFox recovery revealed two separate blockers. Later boots reached `sys.boot_completed=1` but hit a SurfaceFlinger / `system_server` deadlock caused by a missing Oplus HAL. All four areas are documented below.
 
 ---
 
-## Blocker 1 — SELinux denial breaks VINTF, `keystore2` never starts
+## Blocker 1 - SELinux denial breaks VINTF, `keystore2` never starts
 
 ### Symptoms (pstore)
 
@@ -49,7 +49,7 @@ After this fix, the `Permission denied` on `manifest_rianixia_displaypanelfeatur
 
 ---
 
-## Blocker 2 — Duplicate HIDL radio declarations in ODM VINTF fragments
+## Blocker 2 - Duplicate HIDL radio declarations in ODM VINTF fragments
 
 ### Symptoms (pstore)
 
@@ -90,13 +90,99 @@ Edit `/data/DNA/DNA_16/odm/etc/vintf/manifest/telephony_manifest_dsds.xml` and r
 The HIDL radio declaration remains in `manifest_dsds.xml`; AIDL radio HALs are declared by the vendor manifest (`/vendor/etc/vintf/manifest.xml`). All other entries in `telephony_manifest_dsds.xml` (QTI/oplus HALs) are kept.
 
 - Original file: 5,991 bytes, md5 `9e838e851a12ad1bf00fada46d56a6bb`
-- Fixed file: 5,700 bytes, md5 `f0a1b3ca10026921228ac29f1015c67d` (copy in [`odm/etc/vintf/manifest/telephony_manifest_dsds.xml`](../odm/etc/vintf/manifest/telephony_manifest_dsds.xml))
+- Fixed file: 5,700 bytes, md5 `f0a1b3ca10026921228ac29f1015c67d` (copy in [`DNA_16/odm/etc/vintf/manifest/telephony_manifest_dsds.xml`](../DNA_16/odm/etc/vintf/manifest/telephony_manifest_dsds.xml) and legacy [`odm/etc/vintf/manifest/telephony_manifest_dsds.xml`](../odm/etc/vintf/manifest/telephony_manifest_dsds.xml))
 
 A backup of the original on-device file is kept at `/data/DNA/DNA_16/config/telephony_manifest_dsds.xml.orig`.
 
-### Rebuilding the ODM image
+---
 
-The DSU stores installed images encrypted via `gsid` (`/data/gsi/dsu/dsu/*.img.0000`, metadata encryption under `/metadata/vold/metadata_encryption/dsu`), so images cannot be `dd`-patched directly. Rebuild `odm.img` from the fixed source tree using the exact options recorded in `/data/DNA/DNA_16/config/odm_fs_options`:
+## Blocker 3 - Missing `IDisplayColorFeature` HAL deadlocks SurfaceFlinger and crashes `system_server`
+
+### Symptoms
+
+After the VINTF fixes, the DSU reaches `sys.boot_completed=1` (Android 16 / SDK 36) but `system_server` repeatedly trips its watchdog and restarts. Stack trace / binder state shows:
+
+- `system_server` main thread blocked ~18 s in `BpSurfaceComposer::createConnection` (binder code 3) to SurfaceFlinger PID 1271, during `SystemServer.startBootstrapServices` -> `OplusActivityTaskManagerService` -> `FlexibleWindowManagerService.init` -> `FlexibleAppInnerSplitScreenAnimationMgr.<init>` -> `new SurfaceSession()`.
+- SurfaceFlinger main thread idle in `__epoll_pwait`, but binder threads `binder:1271_1` / `binder:1271_2` stuck in `OplusSurfaceFlinger::updateColorSpaceValue(int, std::vector<int>)`.
+- `/sys/fs/pstore/console-ramoops-0` repeatedly shows SF attempting lazy start of `vendor.oplus.hardware.displaycolorfeature.IDisplayColorFeature/default`, and `init` replying `Could not find 'aidl/vendor.oplus.hardware.displaycolorfeature.IDisplayColorFeature/default' for ctl.interface_start`.
+- `theia_screen_monitor` PID 5809 similarly polls the missing `vendor.oplus.hardware.cwb.ICwbService/default` every ~1 s.
+
+SF disassembly (from `.gnu_debugdata` symbols) confirms `OplusSurfaceFlinger::updateColorSpaceValue` calls `AServiceManager_waitForService` for `IDisplayColorFeature` and waits/blocks when no service is registered. The SF binary also imports `vendor.oplus.hardware.displaycolorfeature-V1-ndk.so`, and the RUI tree already has the interface manifest (`DNA_RUI/odm/etc/vintf/manifest/vintf_manifest_displaycolorfeature_aidl.xml`) and NDK lib, but **no service binary or rc** in either `DNA_16` or `DNA_RUI`.
+
+### Fix
+
+Add the Xia-s-Projekt `oplus-displaycolorfeature-hal` AIDL V1 implementation (release `prod-20261128`):
+
+- Upstream repo: <https://github.com/Xia-s-Projekt/oplus-displaycolorfeature-hal>
+- Release asset: <https://github.com/Xia-s-Projekt/oplus-displaycolorfeature-hal/releases/download/prod-20261128/oplus-displaycolorfeature-odm.zip>
+- Deployed binary: `/data/DNA/DNA_16/odm/bin/hw/vendor.oplus.hardware.displaycolorfeature-service` (87,656 bytes, `0:2000`, `0755`), sha256 `b05035c46137e67b36909c1b7f1ab97db9ed4f8ec39a9b49840bd710d489c279`
+- Deployed rc: `/data/DNA/DNA_16/odm/etc/init/vendor.oplus.hardware.displaycolorfeature-service.rc` (copy in repo), sha256 `1d46462e89664c3565cedd9c0d47a847209c5966406b7b980f82bb99728af8b5`
+- Deployed VINTF manifest: `/data/DNA/DNA_16/odm/etc/vintf/manifest/manifest_oplus_displaycolorfeature_aidl.xml` (copy in repo), sha256 `d32e0ed4baa5fac36f45b191c7ee73db4e0645cf55ad64588865271d96e0642f`
+- NDK interface lib: `/data/DNA/DNA_16/vendor/lib64/vendor.oplus.hardware.displaycolorfeature-V1-ndk.so` (33,344 bytes, `0:0`, `0644`), copied from the existing `/data/DNA/DNA_RUI/vendor/lib64/vendor.oplus.hardware.displaycolorfeature-V1-ndk.so`, sha256 `d611d7777e148dcadb763b39dc43c84a6fdeef6f930e79f720017f42cd03f170`. Service `DT_NEEDED`: `vendor.oplus.hardware.displaycolorfeature-V1-ndk.so`, standard NDK libs.
+
+SELinux / fs_config entries added:
+
+| Path | Context | fs_config |
+|---|---|---|
+| `odm/bin/hw/vendor.oplus.hardware.displaycolorfeature-service` | `hal_graphics_composer_default_exec` | `0 2000 0755` |
+| `odm/etc/init/vendor.oplus.hardware.displaycolorfeature-service.rc` | `vendor_configs_file` | `0 0 0644` |
+| `odm/etc/vintf/manifest/manifest_oplus_displaycolorfeature_aidl.xml` | `vendor_configs_file` | `0 0 0644` |
+| `vendor/lib64/vendor.oplus.hardware.displaycolorfeature-V1-ndk.so` | `vendor_file` | `0 0 0644` |
+
+Why `hal_graphics_composer_default_exec` and not a new domain: the existing vendor policy defines `hal_displaycolorfeature_server = hal_graphics_composer_default`, service type `oplus_hal_displaycolor_service`, client `surfaceflinger`, and typetransition `init -> hal_graphics_composer_default`; there is no dedicated `hal_displaycolorfeature_default_exec` type in the stock policy. Labeling the binary with the existing composer exec type lets it run in a domain that already has `add`/`find` permission for `oplus_hal_displaycolor_service`. The rc and manifest use `vendor_configs_file` so init and servicemanager can read them.
+
+### Performance / stability HAL evaluation (kept stock)
+
+Xia-s-Projekt also provides:
+
+- <https://github.com/Xia-s-Projekt/oplus-performance-hal> (`prod-20261128`, `oplus-performance-odm.zip`)
+- <https://github.com/Xia-s-Projekt/oplus-stability-hal> (`prod-20261128`, `oplus-stability-odm.zip`)
+
+These were downloaded and inspected but **not** installed because they are V1 Rust ports (`IPerformance` / `IOplusProject` interface version 1), while:
+
+- `DNA_16/odm/etc/vintf/manifest/manifest_performance_aidl.xml` declares version **2** (and RUI's `DNA_RUI` manifest declares version 4).
+- `DNA_16/odm/etc/vintf/manifest/manifest_oplus_stability_project_aidl.xml` declares version **2**.
+- The stock `DNA_16` binaries (kept) link the matching V2 NDK libs:
+  - `vendor-oplus-hardware-performance-V1-service` (212,248 bytes, sha256 `88167c9b24c0db4a93be451575c2991fe8780f6df31521b410f509aed14ca047`) -> `vendor.oplus.hardware.performance-V2-ndk_platform.so`
+  - `vendor.oplus.hardware.stability.oplus_project-V1-service` (51,648 bytes, sha256 `1ef38a44c904c948e2d5162a41cbc851a0be2302f63f6fb2947009046bc16078`) -> `vendor.oplus.hardware.stability.oplus_project-V2-ndk_platform.so`
+
+Replacing them would create an interface-version mismatch with the manifests and is unnecessary for the boot issue. Both binaries remain stock with fixed SELinux labels (see Blocker 4).
+
+---
+
+## Blocker 4 - Oplus HAL labels and mispathed rc services
+
+The stock ODM `file_contexts` labels several Oplus service binaries as generic `vendor_file`, and the stock performance / oplus_project rc files point at `/vendor/odm/bin/hw/...` (the ODM partition is mounted at `/odm`, not `/vendor/odm`). This prevents init from launching/identifying the services as their intended HAL domains.
+
+### Changes applied (all mirrored in repo)
+
+- `DNA_16/config/odm_file_contexts` and `DNA_16/config/odm_fs_config`:
+  - `vendor-oplus-hardware-performance-V1-service` -> `hal_oplus_performance_default_exec`
+  - `vendor.oplus.hardware.stability.oplus_project-V1-service` -> `hal_project_oplus_aidl_exec`
+  - performance + stability rc files and VINTF manifests -> `vendor_configs_file`
+  - added displaycolorfeature entries (Blocker 3)
+- `DNA_16/odm/etc/init/vendor-oplus-hardware-performance-V1-service.rc`:
+  - `/vendor/odm/bin/hw/vendor-oplus-hardware-performance-V1-service` -> `/odm/bin/hw/vendor-oplus-hardware-performance-V1-service`
+- `DNA_16/odm/etc/init/vendor.oplus.hardware.stability.oplus_project-V1-service.rc`:
+  - `/vendor/odm/bin/hw/vendor.oplus.hardware.stability.oplus_project-V1-service` -> `/odm/bin/hw/vendor.oplus.hardware.stability.oplus_project-V1-service`
+- `DNA_16/config/vendor_file_contexts`:
+  - Xia display-adaptor binary `vendor.xia.display.adaptor-V7@1.2-service` -> `mtk_hal_light_exec`
+  - Xia display-adaptor rc `init.xia.display.adaptor.rc` -> `vendor_configs_file`
+  - `manifest_rianixia_displaypanelfeature_aidl.xml` -> `vendor_configs_file`
+  - added `vendor.oplus.hardware.displaycolorfeature-V1-ndk.so` -> `vendor_file`
+- `DNA_16/vendor/etc/selinux/vendor_file_contexts` (runtime/combined contexts): matching entries for displaycolorfeature, Xia display-adaptor, and the existing Oplus performance/project/displaypanelfeature labels.
+
+### Disable `theia_screen_monitor` CWB polling
+
+`DNA_RUI/system_ext/etc/init/self_init_theia_screen_monitor.rc` starts a `oneshot` service on `sys.boot_completed=1` when `ro.debuggable=1` (`DNA_RUI/system_ext/etc/build.prop` has `ro.debuggable=1`) and `ro.vendor.oplus.display.cwb.display_id=0` (`DNA_16/odm/build.prop`). The stock XOS 16 vendor has no CWB HAL binary, so the monitor polls `vendor.oplus.hardware.cwb.ICwbService/default` every second forever. The `start theia_screen_monitor` action is commented out in the repo copy; the service definition remains.
+
+---
+
+## Rebuilding the images
+
+The DSU stores installed images encrypted via `gsid` (`/data/gsi/dsu/dsu/*.img.0000`, metadata encryption under `/metadata/vold/metadata_encryption/dsu`), so images cannot be `dd`-patched directly. Rebuild the affected images from the fixed source trees using the exact options recorded in each tree's `config/*_fs_options`:
+
+### `odm.img` (DNA_16)
 
 ```sh
 cd /data/DNA/DNA_16
@@ -112,7 +198,17 @@ Notes:
 - Original `odm.img` / ODM partition size: 981,975,040 bytes. Rebuilt image is 981,757,952 bytes; pad with zeros to 981,975,040 bytes if the installer/partition expects the original size.
 - Keep the same UUID (`2d0d34dd-8db6-59d1-a340-c2a028f6edec`), timestamp (`-T 1230768000`), fs_config and file_contexts so permissions/SELinux labels are unchanged.
 - Update `/data/media/0/DNA/DNA_16/out/odm.img` and the `odm.img` member of `out.zip` (stored entry; size preserved after padding), then reinstall the DSU through DSU Extended.
-- Verify the rebuilt image mounts and contains the fixed XML before installing: `mount -t erofs -o ro,loop odm_repack.img /mnt` and confirm `manifest/telephony_manifest_dsds.xml` no longer declares `android.hardware.radio`.
+- Verify the rebuilt image mounts and contains the fixed XML before installing: `mount -t erofs -o ro,loop odm_repack.img /mnt` and confirm `manifest/telephony_manifest_dsds.xml` no longer declares `android.hardware.radio`, `bin/hw/vendor.oplus.hardware.displaycolorfeature-service` exists, and `etc/vintf/manifest/manifest_oplus_displaycolorfeature_aidl.xml` is present with `vendor_configs_file` context.
+
+### `vendor.img` (DNA_16)
+
+Rebuild from the updated `/data/DNA/DNA_16/vendor` tree (adds `lib64/vendor.oplus.hardware.displaycolorfeature-V1-ndk.so` and updated `etc/selinux/vendor_file_contexts`) using the vendor fs options already recorded in `DNA_16/config`.
+
+### `system_ext.img` (DNA_RUI)
+
+Rebuild from the updated `/data/DNA/DNA_RUI/system_ext` tree (updated `etc/init/self_init_theia_screen_monitor.rc`) using the `DNA_RUI` image build options already used for the RUI7 port.
+
+After rebuilding, reinstall the DSU via DSU Extended (same install method as before; do not flash `vbmeta` or wipe `/data`).
 
 ---
 
@@ -120,5 +216,13 @@ Notes:
 
 - pstore after DSU boot no longer shows `VINTF parse error` / `NULL VINTF MANIFEST!`.
 - `keystore2` starts and `zygote` / `surfaceflinger` / `bootanim` follow.
+- pstore no longer shows `Could not find 'aidl/vendor.oplus.hardware.displaycolorfeature.IDisplayColorFeature/default'` and no `ICwbService` polling from `theia_screen_monitor`.
+- `system_server` no longer blocks in `BpSurfaceComposer::createConnection` / watchdog-restarts after boot.
+- `getprop sys.boot_completed` = `1` stays stable, and `service list` includes `vendor.oplus.hardware.displaycolorfeature.IDisplayColorFeature/default`.
 - Recovery `/tmp/recovery.log` has no `E:` lines; `/data` decrypts normally.
-- `vbmeta` and `/data` are untouched; only `boot_a` (permissive boot) and the DSU ODM image are changed.
+- `vbmeta` and `/data` are untouched; only `boot_a` (permissive boot) and the DSU ODM/vendor/system_ext images are changed.
+
+## Credits
+
+- **Xia-s-Projekt** (<https://github.com/orgs/Xia-s-Projekt/repositories?q=oplus>) for the prebuilt Oplus HAL implementations, in particular [`oplus-displaycolorfeature-hal`](https://github.com/Xia-s-Projekt/oplus-displaycolorfeature-hal) release `prod-20261128` used here. `oplus-performance-hal` and `oplus-stability-hal` were reviewed but intentionally not installed due to the V1 vs V2 interface version mismatch described above.
+- Original RUI7 port trees (`DNA_RUI`) for the existing `vendor.oplus.hardware.displaycolorfeature-V1-ndk.so` interface library and displaycolorfeature VINTF fragment.
