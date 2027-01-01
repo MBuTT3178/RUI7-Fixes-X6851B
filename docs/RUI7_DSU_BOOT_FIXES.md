@@ -545,3 +545,88 @@ After rebuilding `odm.img`/`vendor.img` and `system.img`/`system_ext.img`/`produ
 - **GT Fix PT1/PT2** (`oplus-services.jar` smali patches): provided by **@TheGrayInMyFeathers** (Telegram); original credits **Saan / Xendr40**.
 - **xiayap** for the `OplusNFC` module (`OplusNFC.zip`), integrated and DSU-tested then reverted; credited for the reference/investigation. The stock XOS 16 `NfcNci` stack above replaces that approach.
 - [`OplusAudioxPort`](https://github.com/Xia-s-Projekt/OplusAudioxPort) (`v1.0.0`, asset SHA-256 `ba8aadd34268e8ec24ff0d8ddfd943b8f564cdce5448369ba29d8a04092e9af9`) has not been downloaded or integrated yet; it remains a candidate for a later audio parity pass. No Xia face HAL exists in the Xia-s-Projekt repos.
+
+
+## Fix 5 - NFC smali patches: cross-user broadcast + INTERACT_ACROSS_USERS_FULL
+
+**Kitchen files:** `DNA_RUI/system/system/priv-app/NfcNci/NfcNci.apk` (testkey-signed smali-patched)
+
+After replacing the RUI `NfcNci.apk` with the stock XOS 16 Transsion `NfcNci.apk` (Fix 4 above), the re-signed testkey APK passes the hidden-API `NfcFrameworkInitializer.getNfcServiceManager()` check via the `hidden_api_blacklist_exemptions="Landroid/nfc/"` global setting, but then crashes at:
+
+```
+java.lang.SecurityException: Permission Denial: broadcast from com.android.nfc asks to run as user -2
+but is calling from uid 1027; this requires android.permission.INTERACT_ACROSS_USERS_FULL
+```
+
+Three `sendBroadcastAsUser` call sites in `NfcServiceHandler` pass `UserHandle.of(...)` where the integer argument can be `USER_ALL` (-1) or invalid (-2), triggering the cross-user permission check:
+
+| File | Line | Before | After |
+|---|---|---|---|
+| `NfcService\$NfcServiceHandler.smali` | 1054 | `invoke-static {v3}, UserHandle;->of(I)` / `move-result-object v5` | `sget-object v5, UserHandle;->CURRENT` |
+| `NfcService\$NfcServiceHandler.smali` | 1716 | `invoke-static {v2}, UserHandle;->of(I)` / `move-result-object v2` | `sget-object v2, UserHandle;->CURRENT` |
+
+**Fix:** Replaced all `UserHandle.of(I)` calls immediately preceding `sendBroadcastAsUser` with `sget-object UserHandle.CURRENT`, so broadcasts target the current user only and don't require `INTERACT_ACROSS_USERS_FULL`. Also AXML-patched `AndroidManifest.xml` to add `<uses-permission android:name="android.permission.INTERACT_ACROSS_USERS"/>` (the APK already declares `INTERACT_ACROSS_USERS_FULL` from the stock manifest). Granted `INTERACT_ACROSS_USERS_FULL` via `pm grant` on stock as belt-and-suspenders.
+
+**Verification (stock):** `service list | grep -i nfc` shows `247 nfc: [android.nfc.INfcAdapter]`; `dumpsys nfc` shows `mState=on`; no `Permission Denial` or `NoSuchMethodError` in crash logcat.
+
+**Credits:** Debugging + smali patch by Kanagawa Yamada; cross-user permission root cause from AOSP `ActivityManagerService`/`UserController.handleIncomingUser` analysis.
+
+## Fix 6 - AudioX / OReality retry loop: OplusAudioxPort AIDL integration
+
+**Root cause:** Android 16 uses the AIDL effect HAL (`android.hardware.audio.effect.IFactory/default`, in `audioserver`). Its config `vendor/etc/audio_effects_config.xml` has NO `oppo_audiox` entry, so `com.oplus.audiox` (pid 27343) retries creating effect uuid `41f6c0f4-5d8f-11ec-bf63-0242ac130002` every ~3.02 s:
+
+```
+EffectsFactoryHalAidl: getHalDescriptorWithImplUuid UUID not found in HAL and proxy list
+ 41f6c0f4-5d8f-11ec-bf63-0242ac130002
+AudioEffect: set(): AudioFlinger could not create effect ... status: -2
+AEC.AudioxService: Failed to recreate AudioxEffect: ... Error: -3
+```
+
+The legacy `vendor/etc/audio_effects.xml` (HIDL format) contains `oppo_audiox_sw_effects` -> `liboppo_audiox_sw_effects.so`, but the legacy library is not AIDL-compatible and no `libOplusAudioxAidl.so` / `liboplus_audiox_aidl_shim.so` shim is installed.
+
+**Fix:** Deployed OplusAudioxPort prebuilt AIDL libs and added matching AIDL config entries:
+
+| File | Source | Purpose |
+|---|---|---|
+| `DNA_16/vendor/lib64/soundfx/libOplusAudioxAidl.so` | OplusAudioxPort prebuilt | AIDL effect implementation; contains uuid `41f6c0f4-5d8f-11ec-bf63-0242ac130002` |
+| `DNA_16/vendor/lib64/soundfx/liboplus_audiox_aidl_shim.so` | OplusAudioxPort prebuilt | AIDL shim wrapping `libOplusAudioxAidl.so` (RynxVolumeLeveler + RynxModeDsp) |
+| `DNA_16/vendor/lib64/liboplus_audiox.so` | OplusAudioxPort prebuilt | Core AudioX library (depends on `libMNN.so`) |
+| `DNA_16/vendor/lib64/libMNN.so` | OplusAudioxPort prebuilt | Alibaba MNN inference (Apache 2.0) |
+| `DNA_16/vendor/lib64/libc++_shared_oplus.so` | OplusAudioxPort prebuilt | LLVM libc++ (Apache-2.0 + LLVM Exception) |
+| `DNA_16/vendor/etc/audio_effects_config.xml` | Created from stock device config + insert | Adds `<library name="oppo_audiox_aidl" path="liboplus_audiox_aidl_shim.so"/>` and `<effect name="oppo_audiox" library="oppo_audiox_aidl" uuid="41f6c0f4-5d8f-11ec-bf63-0242ac130002"/>` |
+
+The legacy `vendor/etc/audio_effects.xml` entry is kept (applies to `patch`/`rerouting` postprocess streams). Existing stock AIDL effects are unchanged.
+
+**Credits:** OplusAudioxPort prebuilt libs/shim from **Xia-s-Projekt/OplusAudioxPort** (MIT-licensed shims/scripts; OPPO Find X9 blobs are OPPO/OPlus proprietary). Root-cause analysis + integration by Kanagawa Yamada.
+
+## Fix 7 - Nandswap disabled (err=-6 on stock)
+
+**Root cause:** Stock XOS 16 does not ship `/product/bin/nandswap_tool` or `/odm/etc/nandswap.cfg`. The `init.oplus.nandswap.sh` script calls `$nandswap_tool -r /odm/etc/nandswap.cfg` which fails, setting `persist.sys.oplus.nandswap.err=-6` and `condition=false`. The script then falls back to zram-only, but the failed nandswap attempt logs errors every boot.
+
+**Fix:** Set `sys.oplus.nandswap.enabled=0` in `DNA_16/vendor/build.prop`. The `oplus_swap.rc` trigger `on property:sys.boot_completed=1 && property:sys.oplus.nandswap.enabled=1 && property:sys.oplus.nandswap.init=false` never fires, so `my_nandswap` (which runs `/product/bin/init.oplus.nandswap.sh`) never starts. Zram swap (`/dev/block/zram0`, ~11.8 GB) remains the only swap device and works normally.
+
+**Credits:** Analysis + fix by Kanagawa Yamada.
+
+## Fix 8 - Live wallpapers: 10-bit HEVC transcoded to 8-bit HEVC
+
+**Root cause:** Bundled live wallpaper videos (`realme_wallpaper_a{1..5}.mp4`, ~159 MB total) are HEVC Main 10 (10-bit) `yuv420p10le`, 1080x2352@60fps, 2.85 s each. The vendor `c2.mtk.hevc.decoder` advertises max level 24835 (~2560x1440, 8-bit only) and rejects Main 10 profile. `ColorfulEngine` falls back to FFmpeg software decode (~10 s per 2.9 s clip) and renders blank. Static wallpapers and `PatternGlassWallpaperService` work fine.
+
+**Fix:** Transcoded all 5 `realme_wallpaper_a{1..5}.mp4` to HEVC Main profile (8-bit) `yuv420p` at the same 1080x2352@60fps resolution:
+
+```
+ffmpeg -y -i realme_wallpaper_aN.mp4 -c:v libx265 -pix_fmt yuv420p -preset fast -crf 20 -vf "scale=1080:2352" -an realme_wallpaper_aN.mp4
+```
+
+Result: ~258-306 KB each (vs 3-10 MB originals), ~13x smaller, 8-bit HEVC Main profile compatible with `c2.mtk.hevc.decoder`. Staged into `DNA_RUI/system/my_product/decouping_wallpaper/default/liveWallpaper/`. Rebuild `product.img` to apply.
+
+**Credits:** Analysis + transcode by Kanagawa Yamada.
+
+## Verification checklist (all fixes)
+
+- NFC: `service list | grep -i nfc` -> `247 nfc: [android.nfc.INfcAdapter]`; `dumpsys nfc` -> `mState=on`; no `Permission Denial`/`NoSuchMethodError` in logcat crash buffer.
+- Audiox: `logcat -b main -s EffectsFactoryHalAidl` shows no `UUID not found` loop after `audioserver` restart; audio playback normal; `com.oplus.audiox` does not crash-loop.
+- Nandswap: `getprop sys.oplus.nandswap.enabled` = `0`; `persist.sys.oplus.nandswap.err` not `-6`; `/proc/swaps` shows only `/dev/block/zram0`.
+- Live wallpapers: `ffprobe` shows HEVC Main (not Main 10), `yuv420p` (not `yuv420p10le`), 1080x2352@60; `ColorfulWallpaperService` applies live wallpaper without blank screen.
+- SCP VoW (existing): `scp_reset_counts` stable; `SCP A is ready`; Google app fails gracefully on `loadPhraseModel`.
+- `vbmeta` and `/data` untouched; only `boot_a` (permissive) and DSU images changed.
+

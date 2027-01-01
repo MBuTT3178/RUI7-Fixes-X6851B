@@ -781,4 +781,4 @@ ro.vendor.mgk_name=mgk_64_entry_level_5g_k612
 ro.product.first_api_level=36
 # sysprop.txt end
 
-sys.oplus.nandswap.enabled=1
+sys.oplus.nandswap.enabled=0
