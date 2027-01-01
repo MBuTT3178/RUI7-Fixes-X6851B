@@ -186,6 +186,44 @@ The stock ODM `file_contexts` labels several Oplus service binaries as generic `
 
 `DNA_RUI/system_ext/etc/init/self_init_theia_screen_monitor.rc` starts a `oneshot` service on `sys.boot_completed=1` when `ro.debuggable=1` (`DNA_RUI/system_ext/etc/build.prop` has `ro.debuggable=1`) and `ro.vendor.oplus.display.cwb.display_id=0` (`DNA_16/odm/build.prop`). The stock XOS 16 vendor has no CWB HAL binary, so the monitor polls `vendor.oplus.hardware.cwb.ICwbService/default` every second forever. The `start theia_screen_monitor` action is commented out in the repo copy; the service definition remains.
 
+### NFC crash loop (`com.android.nfc`) and `OplusNFC` module integration
+
+After boot stabilises, the remaining repeating log noise is `com.android.nfc` restarting every ~1 s during DSU boot:
+
+```
+NfcChipManager.getChipVersion -> vendor.oplus.hardware.nfc.V1_0.IOplusNfc.getService -> NoSuchElementException
+```
+
+The RUI `NfcNci.apk` (v16.0.0.250924, 13,595,926 bytes, sha256 `0d83edc3a946898fd13cd1dc73b01daf6aee15f08b1c40fcedee656a439dbee9`) first looks up the AIDL service `vendor.oplus.hardware.nfc.IOplusNfc/default`; only if that is null does it call HIDL `vendor.oplus.hardware.nfc@1.0::IOplusNfc.getService()`. The try/catch around the HIDL call only catches `RemoteException`, not the `NoSuchElementException` thrown when the HIDL service is absent. It also selects chipset-specific JNI library names in `getLibraryName()` (`sn100nfc_nci`, `thn31nfc_nci`, `st54nfc_nci`, `nq330nfc_nci`).
+
+`DNA_16` ODM ships the Oplus AIDL service (`/odm/bin/hw/vendor.oplus.hardware.nfc_aidl-service`, rc service `oplusnfc_aidl_hal_service`, manifest `manifest_oplus_nfc_aidl.xml`: `vendor.oplus.hardware.nfc` / `IOplusNfc` / version 2 / `default`), so on DSU the AIDL lookup should succeed before the HIDL path is reached - verify `service list | grep vendor.oplus.hardware.nfc` after boot.
+
+#### Kitchen change: `DNA_RUI` system image (`system.img`)
+
+Integrated the four files from the `OplusNFC.zip` module (by `xiayap`; `module.prop`: `id=nfcoplus`, `author=xiayap`, `version=V1`, "Fixes NFC For NXP, ST, And TMS NFC Hardware using universal NfcNci libs from Transsion") into the `DNA_RUI` kitchen tree. The kitchen's system image tree is rooted at `/data/DNA/DNA_RUI/system` and contains the Android `/system` directory as `system/system/...`:
+
+| Module file | Kitchen destination | Size | sha256 |
+|---|---|---|---|
+| `system/priv-app/NfcNci/NfcNci.apk` | `/data/DNA/DNA_RUI/system/system/priv-app/NfcNci/NfcNci.apk` | 13,698,284 | `efad6a5116d3d648490c3aec96e3d4c007dc8a7b8bfc3bd24dccc817096b8418` |
+| `system/lib64/libnfc-nci.so` | `/data/DNA/DNA_RUI/system/system/lib64/libnfc-nci.so` | 2,002,432 | `c71341d1678b548ca0432df6ce50a1fc7257083dbce799a4d0033165d5e2d02e` |
+| `system/lib64/libnfc_nci_jni.so` | `/data/DNA/DNA_RUI/system/system/lib64/libnfc_nci_jni.so` | 2,424,496 | `40eaeb6dda19b9c89e36d57c39c4487730428452c1bd2546da0190c1f96460b0` |
+| `system/etc/permissions/NfcNci.xml` | `/data/DNA/DNA_RUI/system/system/etc/permissions/NfcNci.xml` | 2,507 | `ffa6135b68cff8957004e98f4b49cd86e529af2002d31a4acb72645d5435f4c3` |
+
+- All four files are `0:0`, `0644`.
+- The module APK keeps the same package/version (`com.android.nfc`, `16.0.0.250924`), but `NfcChipManager.getLibraryName()` always returns `nfc_nci_jni` instead of the chipset-specific names. Its JNI/NCI libraries only need standard platform libraries and talk to the standard AIDL HAL `android.hardware.nfc.INfc/default` (provided by the stock/DNA_16 ST HAL `android.hardware.nfc-service-st`; device NFC chip is ST, `persist.vendor.tr_nfc_chip_manufacturer=st`).
+- `NfcNci.xml` adds three privapp permissions (`SECURE_ELEMENT_PRIVILEGED_OPERATION`, `WRITE_MEDIA_STORAGE`, `INTERACT_ACROSS_USERS`).
+- Config updates mirrored in repo:
+  - `DNA_RUI/config/system_fs_config`:
+    - `system/system/lib64/libnfc-nci.so 0 0 0644`
+    - `system/system/lib64/libnfc_nci_jni.so 0 0 0644`
+  - `DNA_RUI/config/system_file_contexts`:
+    - `/system/system/lib64/libnfc-nci\.so u:object_r:system_lib_file:s0`
+    - `/system/system/lib64/libnfc_nci_jni\.so u:object_r:system_lib_file:s0`
+  - The existing entries for `system/system/priv-app/NfcNci/NfcNci.apk` and `system/system/etc/permissions/NfcNci.xml` are reused unchanged.
+- Originals backed up on device at `/data/local/tmp/fix_backup_20270101/nfc_rui/` (`NfcNci.apk.orig`, `NfcNci.xml.orig`, `system_fs_config.orig`, `system_file_contexts.orig`).
+- **Not yet tested in DSU**; requires rebuilding `system.img` from `/data/DNA/DNA_RUI/system`. If the AIDL `IOplusNfc/default` service is not actually registered in DSU, the APK's HIDL fallback can still throw `NoSuchElementException`; check that service first if the crash loop continues.
+- Because this is baked into the DSU system image rather than installed as a global KernelSU module, it does not affect stock boot.
+
 ---
 
 ## Rebuilding the images
@@ -214,11 +252,15 @@ Notes:
 
 Rebuild from the updated `/data/DNA/DNA_16/vendor` tree (adds `lib64/vendor.oplus.hardware.displaycolorfeature-V1-ndk.so` and updated `etc/selinux/vendor_file_contexts`) using the vendor fs options already recorded in `DNA_16/config`.
 
+### `system.img` (DNA_RUI)
+
+Rebuild from the updated `/data/DNA/DNA_RUI/system` tree after adding the `OplusNFC` files (`system/system/priv-app/NfcNci/NfcNci.apk`, `system/system/lib64/libnfc-nci.so`, `system/system/lib64/libnfc_nci_jni.so`, `system/system/etc/permissions/NfcNci.xml`) and the updated config files (`DNA_RUI/config/system_fs_config`, `DNA_RUI/config/system_file_contexts`). Use the exact `mkfs.erofs` options recorded in `DNA_RUI/config/system_fs_options` (UUID `933a9d29-c08b-5797-a997-65c4dc532f1a`, `-zlz4hc -C 16384 -T 1789040499`, `--fs-config-file=.../system_fs_config`, `--file-contexts=.../system_file_contexts`).
+
 ### `system_ext.img` (DNA_RUI)
 
 Rebuild from the updated `/data/DNA/DNA_RUI/system_ext` tree (updated `etc/init/self_init_theia_screen_monitor.rc`) using the `DNA_RUI` image build options already used for the RUI7 port.
 
-After rebuilding, reinstall the DSU via DSU Extended (same install method as before; do not flash `vbmeta` or wipe `/data`).
+After rebuilding `odm.img`/`vendor.img` and `system.img`/`system_ext.img`, reinstall the DSU via DSU Extended (same install method as before; do not flash `vbmeta` or wipe `/data`).
 
 ---
 
@@ -230,6 +272,7 @@ After rebuilding, reinstall the DSU via DSU Extended (same install method as bef
 - `system_server` no longer blocks in `BpSurfaceComposer::createConnection` / watchdog-restarts after boot.
 - `getprop sys.boot_completed` = `1` stays stable, and `service list` includes `vendor.oplus.hardware.displaycolorfeature.IDisplayColorFeature/default`.
 - `getprop init.svc.oplus.performance.hal.service-1-0` = `running`, no `CgroupGetControllerPath` linker errors, and `service list` includes `vendor.oplus.hardware.performance.IPerformance/default` (after installing the Xia performance binary and repacking `odm.img`).
+- NFC test (after rebuilding `system.img` with the `OplusNFC` files): `service list | grep -E 'vendor.oplus.hardware.nfc|android.hardware.nfc'` shows both `vendor.oplus.hardware.nfc.IOplusNfc/default` and `android.hardware.nfc.INfc/default`; `ps -A | grep com.android.nfc` shows a stable PID; `logcat` has no `NfcChipManager.getChipVersion` / `NoSuchElementException` crash loop.
 - Recovery `/tmp/recovery.log` has no `E:` lines; `/data` decrypts normally.
 - `vbmeta` and `/data` are untouched; only `boot_a` (permissive boot) and the DSU ODM/vendor/system_ext images are changed.
 
@@ -239,4 +282,6 @@ After rebuilding, reinstall the DSU via DSU Extended (same install method as bef
   - [`oplus-displaycolorfeature-hal`](https://github.com/Xia-s-Projekt/oplus-displaycolorfeature-hal) release `prod-20261128` (missing `IDisplayColorFeature` HAL).
   - [`oplus-performance-hal`](https://github.com/Xia-s-Projekt/oplus-performance-hal) release `prod-20261128` (stock ODM performance binary fails to link on RUI7 `libprocessgroup.so`; its manifest-version-aware profile resolver reports V2 for the existing version-2 ODM manifest).
   - [`oplus-stability-hal`](https://github.com/Xia-s-Projekt/oplus-stability-hal) was reviewed but intentionally not installed; the stock version-2 `oplus_project` binary works.
+- **xiayap** for the `OplusNFC` module (`OplusNFC.zip`; `module.prop`: `id=nfcoplus`, `author=xiayap`, `version=V1`; universal Transsion NfcNci libs for NXP/ST/TMS). Not redistributed here; see the file hashes in the NFC section.
 - Original RUI7 port trees (`DNA_RUI`) for the existing `vendor.oplus.hardware.displaycolorfeature-V1-ndk.so` interface library and displaycolorfeature VINTF fragment.
+- Other Xia-s-Projekt repos (`oplus-urcc-hal`, `oplus-sensorfeature-hal`, `oplus-gameopt-hal`, `oplus-nfc-hal`, `oplus-orms-hal`, `oplus-touch-hal`, `OplusAudioxPort`, `oplus-rpmh-hal`) are feature/optimization HALs not needed for the fixes above; a full-ROM parity pass can evaluate them separately (camera/face, audio, touch, game optimizations).
