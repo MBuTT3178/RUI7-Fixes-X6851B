@@ -5513,7 +5513,6 @@ system/my_product/overlay/SystemUIFingerprintRes_16_0_TT.apk 0 0 0644
 system/my_product/overlay/SystemUIFingerprintRes_16_0_XW.apk 0 0 0644
 system/my_product/overlay/SystemUIFingerprintRes_16_0_ZF.apk 0 0 0644
 system/my_product/overlay/SystemUIFingerprintRes_KL.apk 0 0 0644
-system/my_product/overlay/android_framework_res_overlay.display.product.24749.apk 0 0 0644
 system/my_product/overlay/aon.frameworkres.overlay.product.apk 0 0 0644
 system/my_product/overlay/aon_framework_res_overlay.display.product.apk 0 0 0644
 system/my_product/overlay/com.android.SystemUIResOverlay.24749.apk 0 0 0644
@@ -10305,6 +10304,7 @@ system/system/etc/init/perfetto.rc 0 0 0644
 system/system/etc/init/prefetch.rc 0 0 0644
 system/system/etc/init/prng_seeder.rc 0 0 0644
 system/system/etc/init/recovery-persist.rc 0 0 0644
+system/system/etc/init/reset_stable_display.rc 0 0 0644
 system/system/etc/init/rss_hwm_reset.rc 0 0 0644
 system/system/etc/init/servicemanager.rc 0 0 0644
 system/system/etc/init/simpleperf.rc 0 0 0644
@@ -10386,6 +10386,7 @@ system/system/etc/protolog.conf.json.gz 0 0 0644
 system/system/etc/public.libraries-mtk.txt 0 0 0644
 system/system/etc/public.libraries-oplus.txt 0 0 0644
 system/system/etc/public.libraries.txt 0 0 0644
+system/system/etc/reset_stable_display.sh 0 0 0755
 system/system/etc/resolution_tuner_app_list.xml 0 0 0644
 system/system/etc/sanitizer.libraries.txt 0 0 0644
 system/system/etc/seccomp_policy 0 0 0755

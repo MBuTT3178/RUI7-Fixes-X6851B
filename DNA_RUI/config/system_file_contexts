@@ -5514,7 +5514,6 @@
 /system/my_product/overlay/SystemUIFingerprintRes_16_0_XW\.apk u:object_r:system_file:s0
 /system/my_product/overlay/SystemUIFingerprintRes_16_0_ZF\.apk u:object_r:system_file:s0
 /system/my_product/overlay/SystemUIFingerprintRes_KL\.apk u:object_r:system_file:s0
-/system/my_product/overlay/android_framework_res_overlay\.display\.product\.24749\.apk u:object_r:system_file:s0
 /system/my_product/overlay/aon\.frameworkres\.overlay\.product\.apk u:object_r:system_file:s0
 /system/my_product/overlay/aon_framework_res_overlay\.display\.product\.apk u:object_r:system_file:s0
 /system/my_product/overlay/com\.android\.SystemUIResOverlay\.24749\.apk u:object_r:system_file:s0
@@ -10306,6 +10305,7 @@
 /system/system/etc/init/prefetch\.rc u:object_r:system_file:s0
 /system/system/etc/init/prng_seeder\.rc u:object_r:system_file:s0
 /system/system/etc/init/recovery-persist\.rc u:object_r:system_file:s0
+/system/system/etc/init/reset_stable_display\.rc u:object_r:system_file:s0
 /system/system/etc/init/rss_hwm_reset\.rc u:object_r:system_file:s0
 /system/system/etc/init/servicemanager\.rc u:object_r:system_file:s0
 /system/system/etc/init/simpleperf\.rc u:object_r:system_file:s0
@@ -10387,6 +10387,7 @@
 /system/system/etc/public\.libraries-mtk\.txt u:object_r:system_file:s0
 /system/system/etc/public\.libraries-oplus\.txt u:object_r:system_file:s0
 /system/system/etc/public\.libraries\.txt u:object_r:system_file:s0
+/system/system/etc/reset_stable_display\.sh u:object_r:system_file:s0
 /system/system/etc/resolution_tuner_app_list\.xml u:object_r:system_file:s0
 /system/system/etc/sanitizer\.libraries\.txt u:object_r:system_file:s0
 /system/system/etc/seccomp_policy u:object_r:system_seccomp_policy_file:s0

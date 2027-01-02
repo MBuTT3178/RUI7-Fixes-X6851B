@@ -734,3 +734,71 @@ A native vendor-HAL patch (call `initCamera` from enroll, force camera ID `1`, w
 - SystemUI patch (`AuthController.isFaceAuthEnrolled` -> `persist.sys.oplus.isFaceEnrolled`) is optional and only needed for the lockscreen to refresh immediately after enrollment without a reboot; without it, reboot once after enrolling. It is not staged in the system_ext tree pending DSU acceptance testing because repacking SystemUI keeps the original (now-invalid) v1/v2 signatures.
 
 Credits: **ryanistr / OPlusFace / Rianixia** ([https://github.com/ryanistr/OPlusFace](https://github.com/ryanistr/OPlusFace), release 2 `OPlucUniversalFace.zip`); original project credits **Danda420**, **LazyBones**, **Motorola**, **[UniversalAuth](https://github.com/null-dev/UniversalAuth)**, Megvii FacePP SDK. Required port credits: **@KanaWesleyYamada** and **https://t.me/UniversityKanagawaPort**.
+
+## Fix 14 - Missing status bar clock + shifted lockscreen face-scan ring: wrong stable display resolution (1264x2780 instead of 1080x2436)
+
+Symptoms: on the unlocked home/settings status bar the top-left clock was missing; on the lockscreen the circular face-scan animation ring (`FaceAnimationSet`, `faceunlock_detecting_anim_*`) appeared shifted to the left of the face icon instead of circling it. (The ring was not visible in `screencap` output while active, but the view hierarchy showed `com.android.keyguard.OplusLockIconView` / `EffectiveAnimationView` at the centered 144x144 bounds.)
+
+Root cause: RUI7's static runtime resource overlay `/my_product/overlay/android_framework_res_overlay.display.product.24749.apk` (package `android.frameworkres.overlay.display.product`, priority 700, `isStatic=true`, signed with the Oplus platform cert `fc98dae6...`) overrides Android framework resources:
+
+```
+config_stableDeviceDisplayWidth  = 1264
+config_stableDeviceDisplayHeight = 2780
+```
+
+Those are the Realme base device's 1.5K panel dimensions, not the Infinix X6851B 1080x2436 panel. `framework-res.apk` itself has the AOSP default `-1`; the wrong values come entirely from this immutable static overlay. Because the overlay is signed with Oplus' private platform key it cannot be patched and re-signed with testkey (framework-res has no `<overlayable>` groups, and even a data-installed testkey overlay is rejected during scan with `Overlay ... and target android signed with different certificates, and the overlay lacks <overlay android:targetName>`); it must simply be removed from the system image.
+
+Effects:
+
+- `DisplayManagerService` read 1264x2780 from the overlay and persisted it in `/data/system/display-manager-state.xml` (`stable-device-values`, ABX: `stable-display-width=1264`, `stable-display-height=2780`). `dumpsys display` showed `mStableDisplaySize=Point(1264, 2780)`.
+- SystemUI `ScreenSizeHelper.updateStableDisplayWidthSize()` reads `android:integer/config_stableDeviceDisplayWidth` directly: 1264. `StatusBarPaddingProvider` then computed `percentScreen = baseScreenWidth / stableDisplayWidth = 1080 / 1264 = 0.8544304` and scaled the screen-hole rect `503,18:579,94` to `RectF(430, 15, 494, 80)` (dumpsys: `screenHoleHeight: 64 screenHoleTop: 15 screenHoleBottom: 80`). More importantly `OplusStatusBarUtils.isHoleType()` compares the hole against `stableDisplayWidth / 2`: with 1264 it used 632 instead of 540, so the center hole `503..579` failed the center test (`503 < 632 && 579 > 632` false) and was misclassified as `HOLE_LEFT_TYPE`.
+- For `HOLE_LEFT_TYPE` in portrait, `StatusBarPaddingProvider.updatePaddingLeftRight()` picks `CutoutHolePadding(holeRect.right)` + 12dp cutout distance for the start side, yielding `homePaddingRect = Rect(529, 3 - 71, 48)` and start-container padding `529 - 10 = 519 px`. The start container is only 490 px wide (the cutout starts at x=490), so `status_bar_start_side_content` was laid out at `x=519` with width 0 and the `StatClock` (`0,0-127,89` inside it) was clipped away, even though `StatClock` itself reported `visibility=0`, `alpha=1.0`, `hidden=false`, `transXForCoord=0.0`.
+- The same 1264 vs 1080/stable-width scaling is used by the keyguard face animation layout (`ScreenSizeHelper`/`ScreenResolutionHelper`); the detecting ring was positioned relative to the wrong logical width, so it sat left of the face icon.
+
+Fix:
+
+- Delete `/data/DNA/DNA_RUI/system/my_product/overlay/android_framework_res_overlay.display.product.24749.apk` from the kitchen tree and remove its `system/my_product/overlay/android_framework_res_overlay.display.product.24749.apk` entry from `DNA_RUI/config/system_fs_config` and `/system/my_product/overlay/android_framework_res_overlay\.display\.product\.24749\.apk` from `DNA_RUI/config/system_file_contexts`.
+- With the overlay gone, framework-res defaults `config_stableDeviceDisplayWidth/Height` to `-1`; `DisplayManagerService.loadStableDisplayValuesLocked()` skips setting a size, and `recordStableDisplayStatsIfNeededLocked()` records the real default display natural size `1080x2436` via `setStableDisplaySizeLocked()`.
+- Add `DNA_RUI/system/system/etc/init/reset_stable_display.rc` + `DNA_RUI/system/system/etc/reset_stable_display.sh` (`0755`, started on `post-fs-data`): if an existing DSU userdata still has the wrong `1264` + `2780` in `/data/system/display-manager-state.xml`, remove that file before `system_server` starts so the correct 1080x2436 size is recorded; a clean userdata needs no action.
+- Rebuild `system.img` (`DNA_RUI`).
+
+Live verification (using equivalent runtime overlays on the current DSU without rebuilding, since `cmd overlay fabricate` works as root):
+
+```
+cmd overlay fabricate --target android --name FixStableW android:integer/config_stableDeviceDisplayWidth 0x10 1080
+cmd overlay fabricate --target android --name FixStableH android:integer/config_stableDeviceDisplayHeight 0x10 2436
+cmd overlay enable --user 0 com.android.shell:FixStableW
+cmd overlay enable --user 0 com.android.shell:FixStableH
+kill $(pidof com.android.systemui)
+```
+
+After SystemUI restarted (PID 29446):
+
+- `cmd overlay lookup android android:integer/config_stableDeviceDisplayWidth/Height` = `1080` / `2436`.
+- logcat: `StableDisplayWidthSize = config_stableDeviceDisplayWidth: 1080`, `updateDisplaySize, baseScreenWidth=1080, baseScreenHeight=2436, stableScreenWidth=1080, stableScreenHeight=2436`, `percentScreen:1.0 baseScreenWidth:1080 stableDisplayWidth:1080 holeRect: RectF(503.0, 18.0, 579.0, 94.0)`.
+- `dumpsys activity service com.android.systemui/.SystemUIService`: `homePaddingRect:Rect(66, 12 - 66, 40)`, `statusBarContents padding: [0 ,12 ,0 ,40]`, `StatClock` visible at the top-left; user confirmed the clock and the face-scan ring are normal.
+- Note: `dumpsys display` still reported the persisted `1264x2780` on the current instance because `PersistentDataStore` takes priority over resources; the `reset_stable_display.sh` init script (or removing `/data/system/display-manager-state.xml` once before reboot) handles that on existing userdata, and fresh DSU userdata will record 1080x2436 after the overlay APK is removed.
+
+Credits: **@KanaWesleyYamada** and **https://t.me/UniversityKanagawaPort**.
+
+## OReality UI status check (finding, not fixed)
+
+Checked on the current DSU:
+
+- The audio effect side is loaded: `dumpsys media.audio_policy` shows `Music Effect? yes; "OplusAudioX"; Enabled; Active`; `dumpsys media.audio_flinger` shows the `OplusAudioX` effect chain; `com.oplus.audiox` is running and the AudioX AIDL shim/model bins load with no retry loop.
+- The OReality UI is **not** working: launching `com.oplus.oreality.audio/com.oplus.partners.dolby.activity.OrealityMainActivity` starts the process (uid 10357) but crashes on resume:
+
+```
+FATAL EXCEPTION: main
+Process: com.oplus.oreality.audio
+java.lang.RuntimeException: Unable to resume activity {com.oplus.oreality.audio/com.oplus.partners.dolby.activity.OrealityMainActivity}:
+java.lang.SecurityException: Not allowed to start service Intent { xflg=0x4 cmp=com.oplus.audio.effectcenter/.service.AudioxService }
+without permission not exported from uid 1000
+  at com.oplus.partners.dolby.DolbyServiceManager.bindDolbyService(DolbyServiceManager.kt:149)
+  at com.oplus.partners.dolby.DolbyController.onResume(DolbyController.kt:18)
+  at com.oplus.partners.dolby.activity.OrealityMainActivity.onResume(OrealityMainActivity.kt:15)
+```
+
+Root cause: `com.oplus.audio.effectcenter` (`/my_product/app/AudioEffectCenter/AudioEffectCenter.apk`, version 16.1.26) shares `android.uid.system` (uid 1000) and declares `com.oplus.audio.effectcenter.service.AudioxService` with `android:exported="false"`. The OReality patch APK (`com.oplus.oreality.audio`, version 14.0.0_reiryuki) runs under its own uid and explicitly starts that non-exported service, so Android blocks it. In the donor ROM OReality must either share the system uid or the effect-center service must be exported; neither matches this port's combination. Because `com.oplus.audio.effectcenter` is in the `android.uid.system` shared user (Oplus platform signature), we cannot re-sign a patched exported-service manifest without the Oplus platform key. A possible future workaround would be patching the OReality APK to target the `com.oplus.audiox` service (uid 10356, `com.oplus.audiox/com.oplus.audio.effectcenter.service.AudioxService`, same action `com.oplus.audioxeffect.controlservice.START`) or making its DolbyServiceManager tolerate the failure; not attempted yet. Current practical status: AudioX effect processing works, OReality settings UI does not open.
+
+Credits / source: OReality patch original **@Reiryuki**, bringup by **Kanagawa Yamada** (`https://t.me/UniversityKanagawaPort`).

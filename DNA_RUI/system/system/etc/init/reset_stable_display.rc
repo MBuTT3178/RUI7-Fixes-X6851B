@@ -1,0 +1,15 @@
+# RUI7 DSU X6851B display resolution fix.
+# The Realme-base static overlay android.frameworkres.overlay.display.product
+# is removed from /system/my_product/overlay so framework-res' default -1
+# makes DisplayManager use the real 1080x2436 panel size.  On existing DSU
+# userdata, drop a persisted stale 1264x2780 display-manager-state.xml
+# before system_server starts so the correct size is recorded.
+service reset_stable_display /system/bin/sh /system/etc/reset_stable_display.sh
+    class core
+    user root
+    group root system
+    oneshot
+    disabled
+
+on post-fs-data
+    start reset_stable_display
