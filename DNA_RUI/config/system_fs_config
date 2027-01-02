@@ -12257,8 +12257,6 @@ system/system/lib64/vendor.pixelworks.hardware.feature-V1-ndk.so 0 0 0644
 system/system/lib64/vendor.pixelworks.hardware.feature@1.1.so 0 0 0644
 system/system/lib64/volumegroupcallback-aidl-cpp.so 0 0 0644
 system/system/priv-app 0 0 0755
-system/system/priv-app/AudioX 0 0 0755
-system/system/priv-app/AudioX/AudioX.apk 0 0 0644
 system/system/priv-app/BackupRestoreConfirmation 0 0 0755
 system/system/priv-app/BackupRestoreConfirmation/BackupRestoreConfirmation.apk 0 0 0644
 system/system/priv-app/CellBroadcastLegacyApp 0 0 0755
@@ -12326,8 +12324,6 @@ system/system/priv-app/NfcNci 0 0 0755
 system/system/priv-app/NfcNci/NfcNci.apk 0 0 0644
 system/system/priv-app/ONS 0 0 0755
 system/system/priv-app/ONS/ONS.apk 0 0 0644
-system/system/priv-app/ORealityAudio 0 0 0755
-system/system/priv-app/ORealityAudio/ORealityAudio.apk 0 0 0644
 system/system/priv-app/ProxyHandler 0 0 0755
 system/system/priv-app/ProxyHandler/ProxyHandler.apk 0 0 0644
 system/system/priv-app/SharedStorageBackup 0 0 0755

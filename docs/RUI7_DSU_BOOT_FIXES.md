@@ -781,24 +781,22 @@ After SystemUI restarted (PID 29446):
 
 Credits: **@KanaWesleyYamada** and **https://t.me/UniversityKanagawaPort**.
 
-## OReality UI status check (finding, not fixed)
+## Fix 15 - Old A15 OReality/AudioX apps removed; native A16 AudioEffectCenter restored
 
-Checked on the current DSU:
+The OReality patch originally imported old A15-era `AudioX.apk` (`com.oplus.audiox`, 13.1.70_reiryuki) and `ORealityAudio.apk` (`com.oplus.oreality.audio`, 14.0.0_reiryuki) on top of RUI7's native A16 audio-effect stack. That caused two separate problems:
 
-- The audio effect side is loaded: `dumpsys media.audio_policy` shows `Music Effect? yes; "OplusAudioX"; Enabled; Active`; `dumpsys media.audio_flinger` shows the `OplusAudioX` effect chain; `com.oplus.audiox` is running and the AudioX AIDL shim/model bins load with no retry loop.
-- The OReality UI is **not** working: launching `com.oplus.oreality.audio/com.oplus.partners.dolby.activity.OrealityMainActivity` starts the process (uid 10357) but crashes on resume:
+1. **OReality UI crash:** the old OReality UI binds to `com.oplus.audio.effectcenter/.service.AudioxService`; the native `com.oplus.audio.effectcenter` app (version 16.1.26, shared uid `android.uid.system`) declares that service `exported="false"`, while `com.oplus.audiox` declared the same class/action `exported="true"`. A patched `ORealityAudio.apk` (classes5.dex `DolbyServiceManager.bindDolbyService()` changed to pick the first `ResolveInfo` with `serviceInfo.exported == true`, re-signed with the original AOSP platform testkey) made the old UI open by binding to `com.oplus.audiox`, but it was still the old A15 menu/UI and running a duplicate effect controller. The user identified the menu as the old A15 menu; RUI7's native A16 menu is the `com.oplus.audio.effectcenter` stack.
 
-```
-FATAL EXCEPTION: main
-Process: com.oplus.oreality.audio
-java.lang.RuntimeException: Unable to resume activity {com.oplus.oreality.audio/com.oplus.partners.dolby.activity.OrealityMainActivity}:
-java.lang.SecurityException: Not allowed to start service Intent { xflg=0x4 cmp=com.oplus.audio.effectcenter/.service.AudioxService }
-without permission not exported from uid 1000
-  at com.oplus.partners.dolby.DolbyServiceManager.bindDolbyService(DolbyServiceManager.kt:149)
-  at com.oplus.partners.dolby.DolbyController.onResume(DolbyController.kt:18)
-  at com.oplus.partners.dolby.activity.OrealityMainActivity.onResume(OrealityMainActivity.kt:15)
-```
+2. **Duplicate `OplusAudioX` controllers:** with both `com.oplus.audio.effectcenter` and `com.oplus.audiox` enabled, the `OplusAudioX` effect had two clients. `com.oplus.audio.effectcenter` held `Ctrl=yes` while `com.oplus.audiox` had `Ctrl=no` (`AEC.AudioxService: Audiox effect is out of control`), so changes made through the old OReality app did not control the active effect. Disabling the old A15 apps and using only the native A16 `com.oplus.audio.effectcenter` makes the A16 equaliser work: the custom-EQ screen now sends `setEQGains()` to the effect and persists `system_audiox_preset_eq_spk` across reopen (verified live: UI drag logged `AEC.a: setEQGains(...)`, `OplusAudioxEffect_AIDL: doEqGainsSwitchforSpeaker`, and the setting stayed changed after reopening). Note: with `AudioEffectCenter` disabled, the RUI equaliser cannot bind and appears to reset; that was a temporary diagnostic state, not the fix.
 
-Root cause: `com.oplus.audio.effectcenter` (`/my_product/app/AudioEffectCenter/AudioEffectCenter.apk`, version 16.1.26) shares `android.uid.system` (uid 1000) and declares `com.oplus.audio.effectcenter.service.AudioxService` with `android:exported="false"`. The OReality patch APK (`com.oplus.oreality.audio`, version 14.0.0_reiryuki) runs under its own uid and explicitly starts that non-exported service, so Android blocks it. In the donor ROM OReality must either share the system uid or the effect-center service must be exported; neither matches this port's combination. Because `com.oplus.audio.effectcenter` is in the `android.uid.system` shared user (Oplus platform signature), we cannot re-sign a patched exported-service manifest without the Oplus platform key. A possible future workaround would be patching the OReality APK to target the `com.oplus.audiox` service (uid 10356, `com.oplus.audiox/com.oplus.audio.effectcenter.service.AudioxService`, same action `com.oplus.audioxeffect.controlservice.START`) or making its DolbyServiceManager tolerate the failure; not attempted yet. Current practical status: AudioX effect processing works, OReality settings UI does not open.
+Final fix (staged in the kitchen and repo):
 
-Credits / source: OReality patch original **@Reiryuki**, bringup by **Kanagawa Yamada** (`https://t.me/UniversityKanagawaPort`).
+- Removed `DNA_RUI/system/system/priv-app/AudioX/AudioX.apk` from git/kitchen and deleted both old A15 app directories (`AudioX`, `ORealityAudio`) from `/data/DNA/DNA_RUI/system/system/priv-app/` on the stock kitchen device.
+- Removed the `AudioX` and `ORealityAudio` directory/APK entries from `DNA_RUI/config/system_fs_config` and `DNA_RUI/config/system_file_contexts`.
+- Keep the native A16 `com.oplus.audio.effectcenter` 16.1.26 app in the system image (it is the RUI7 base app; version 16.1.26) as the sole controller of `OplusAudioX`.
+- Keep the OReality/AudioX ODM/vendor effect config + OplusAudioxPort libs and tuning bins that make the native A16 effect stack load (`DNA_16/odm/etc/vconfig/audio/audio_effects_config.xml` with `oplus_audiox_sw`/`oplusaudiox`, `audiox_param` 47 bins, `spatializer` 22 bins, vendor libs) - removing them makes the native A16 controller fail to create the effect.
+- Do not ship or patch the old A15 `ORealityAudio.apk`; it is not part of the build anymore (the earlier patched copy stays only as a temporary data/app update on the current DSU userdata).
+
+Known limitation - thin/no-bass speaker sound: even with the correct native A16 controller and the equaliser working (custom curve up to +6 dB on 31-500 Hz), the X6851B speaker still sounds thin because the `OplusAudioX` effect loads cross-device OPPO Find X9 speaker parameters from `DNA_16/odm/etc/audio/audiox_param/SPK_COMMON_lvl*.bin` / `SPK_MUSIC_lvl*.bin` (from OplusAudioxPort) over the stock Infinix `int_lo_buf` tuning. The stock XOS 16 ODM has no `audiox_param` directory and no `oplusaudiox` AIDL config at all, so a true stock sound requires bypassing/removing `OplusAudioX` entirely (which also removes the RUI equaliser). Tested and rejected: bind-mounting the old OReality Patch 19,948 B bins over `/odm/etc/audio/audiox_param` is incompatible with the current OplusAudioxPort libs; while media played, the MTK audio HAL deadlocked (`audioserver`/`android.hardware.audio.service-aidl.mediatek` `TimeCheck timeout` crash loop every ~15-60 s, system load ~20, playback lag/no audio). Unmounting and rebooting restored stable audio. Do not use those old bins.
+
+Credits: OReality patch original **@Reiryuki**, bringup by **Kanagawa Yamada** (`https://t.me/UniversityKanagawaPort`); OplusAudioxPort libs/shim by **Xia-s-Projekt/OplusAudioxPort**; required credits **@KanaWesleyYamada** and **https://t.me/UniversityKanagawaPort**.

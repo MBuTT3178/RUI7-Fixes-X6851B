@@ -12258,8 +12258,6 @@
 /system/system/lib64/vendor\.pixelworks\.hardware\.feature@1\.1\.so u:object_r:system_lib_file:s0
 /system/system/lib64/volumegroupcallback-aidl-cpp\.so u:object_r:system_lib_file:s0
 /system/system/priv-app u:object_r:system_file:s0
-/system/system/priv-app/AudioX u:object_r:system_file:s0
-/system/system/priv-app/AudioX/AudioX\.apk u:object_r:system_file:s0
 /system/system/priv-app/BackupRestoreConfirmation u:object_r:system_file:s0
 /system/system/priv-app/BackupRestoreConfirmation/BackupRestoreConfirmation\.apk u:object_r:system_file:s0
 /system/system/priv-app/CellBroadcastLegacyApp u:object_r:system_file:s0
@@ -12327,8 +12325,6 @@
 /system/system/priv-app/NfcNci/NfcNci\.apk u:object_r:system_file:s0
 /system/system/priv-app/ONS u:object_r:system_file:s0
 /system/system/priv-app/ONS/ONS\.apk u:object_r:system_file:s0
-/system/system/priv-app/ORealityAudio u:object_r:system_file:s0
-/system/system/priv-app/ORealityAudio/ORealityAudio\.apk u:object_r:system_file:s0
 /system/system/priv-app/ProxyHandler u:object_r:system_file:s0
 /system/system/priv-app/ProxyHandler/ProxyHandler\.apk u:object_r:system_file:s0
 /system/system/priv-app/SharedStorageBackup u:object_r:system_file:s0
