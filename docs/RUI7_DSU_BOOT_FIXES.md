@@ -688,3 +688,20 @@ Verified live on DSU after the prop change + HAL restart:
 - `LowCallVol.zip` is unrelated (only call `SpeechVol_AudioParam.xml`; already present in `/vendor`).
 
 Credits: **@KanaWesleyYamada** and **https://t.me/UniversityKanagawaPort**.
+
+## Fix 13 - Live wallpapers mirrored / blank on re-apply: full-frame 1080x2400 non-mask re-encode
+
+Follow-up to Fix 11. After rebuilding with the 1296x1440 `_with_mask` transcodes, live wallpapers still failed in two ways: (a) on older userdata, the wallpaper picker/ColorfulEngine had cached the original 47,666,956 B (`Nature005_with_mask.mp4`) / 27,768,757 B (`ColorOS15006_with_mask.mp4`) files under `/data/user/0/com.oplus.wallpapers/files/theme_resource/0|1` and `/data/user_de/0/com.heytap.colorfulengine/files/live_photo_wallpaper/...`, so ColorfulEngine still tried to decode the old 2160x2400 Main10 video (`MediaCodecVideoRenderer error 301000`, `lastTblError:301000, STATE_ERROR`); (b) once the stale cache was replaced and the user re-applied the wallpaper, the live wallpaper rendered as a mirrored/tiled 2x2 image.
+
+Root cause of the mirroring: `com.oplus.wallpapers` checks the video filename suffix `_with_mask` (`StaticWallpaperPreviewItem.WITH_MASK_SUFFIX`); with it the picker creates a depth-mask live photo (`depthField=true`). ColorfulEngine then halves the FFmpeg-reported video width (`w7/a`: `div-int/lit8` after `LiveRetrieverData`; width=648, height=1440 for the 1296x1440 re-encode) and stores that in `sp_live_photo_process_type_all.xml` (`video_retriever_info`, `matrix_content`). The depth shader/pipeline needs the logical content size 1080x2400; feeding 648x1440 makes its UVs exceed the texture bounds and the mirrored-repeat wrap tiles the mountain image. Manually editing `video_retriever_info`/`matrix_content` to 1080x2400 with `bitDepth=8` (or 10) fixed rendering, but re-applying reset it.
+
+Permanent fix: convert the two mask videos to **full-frame 1080x2400@60 8-bit HEVC Main** by cropping the left (color) 1080x2400 half of the original 2160x2400 frame, and drop the `_with_mask` suffix from the filename and `wallpaper_config.json`:
+- `DNA_RUI/system/my_product/decouping_wallpaper/common/wallpaper_group/00_ColorOS15/ColorOS15006.mp4` (377,377 B; `videoPath` updated in `wallpaper_config.json`)
+- `DNA_RUI/system/my_product/decouping_wallpaper/common/wallpaper_group/01_Nature/Nature005.mp4` (3,524,649 B; `videoPath` updated in `wallpaper_config.json`)
+- old `*_with_mask.mp4` files removed from the repo tree; added new entries in `DNA_RUI/config/system_fs_config` / `system_file_contexts`.
+
+Why this works: `c2.mtk.hevc.decoder` `size-range` is `16x16-2560x1440`, and portrait 1080x2400 fits the same way realme a1-a5 (1080x2352) do; ExoPlayer reports `onVideoSizeChanged [1080,2400]`; without `_with_mask` the picker sets `depthField=false`, ColorfulEngine does **not** halve the width and stores `videoWidth=1080`, `videoHeight=2400`; the plain live-photo renderer shows the full frame with no mirroring. Live verification: logcat `onVideoSizeChanged [1080,2400]`, `onRenderedFirstFrame`, no `NoSupport`; lockscreen/home screenshot shows the normal single-peak Nature005 wallpaper filling 1080x2436. `realme_wallpaper_a1..a5` are already full-frame 1080x2352 8-bit and stay as-is.
+
+Stale userdata: `tools/fix_stale_wallpaper_cache.sh` replaces the old cached videos in `theme_resource/0|1` and ColorfulEngine's DE files with the new full-frame product videos; re-apply the live wallpaper once afterwards so the picker/engine regenerate `depthField=false` metadata. Current device test was verified with `depth_field=false` + full-frame video + `video_retriever_info={videoWidth:1080,videoHeight:2400,bitDepth:8}`.
+
+Credits: **@KanaWesleyYamada** and **https://t.me/UniversityKanagawaPort**.

@@ -1348,6 +1348,7 @@
 /system/my_product/decouping_wallpaper/common/wallpaper_group u:object_r:system_file:s0
 /system/my_product/decouping_wallpaper/common/wallpaper_group/00_ColorOS15 u:object_r:system_file:s0
 /system/my_product/decouping_wallpaper/common/wallpaper_group/00_ColorOS15/ColorOS15006_with_mask\.mp4 u:object_r:system_file:s0
+/system/my_product/decouping_wallpaper/common/wallpaper_group/00_ColorOS15/ColorOS15006\.mp4 u:object_r:system_file:s0
 /system/my_product/decouping_wallpaper/common/wallpaper_group/00_ColorOS15/ColorOS1501\.webp u:object_r:system_file:s0
 /system/my_product/decouping_wallpaper/common/wallpaper_group/00_ColorOS15/ColorOS1502\.webp u:object_r:system_file:s0
 /system/my_product/decouping_wallpaper/common/wallpaper_group/00_ColorOS15/ColorOS1503\.webp u:object_r:system_file:s0
@@ -1357,6 +1358,7 @@
 /system/my_product/decouping_wallpaper/common/wallpaper_group/00_ColorOS15/wallpaper_config\.json u:object_r:system_file:s0
 /system/my_product/decouping_wallpaper/common/wallpaper_group/01_Nature u:object_r:system_file:s0
 /system/my_product/decouping_wallpaper/common/wallpaper_group/01_Nature/Nature005_with_mask\.mp4 u:object_r:system_file:s0
+/system/my_product/decouping_wallpaper/common/wallpaper_group/01_Nature/Nature005\.mp4 u:object_r:system_file:s0
 /system/my_product/decouping_wallpaper/common/wallpaper_group/01_Nature/Nature01\.webp u:object_r:system_file:s0
 /system/my_product/decouping_wallpaper/common/wallpaper_group/01_Nature/Nature02\.webp u:object_r:system_file:s0
 /system/my_product/decouping_wallpaper/common/wallpaper_group/01_Nature/Nature03\.webp u:object_r:system_file:s0
