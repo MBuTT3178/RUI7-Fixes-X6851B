@@ -1,0 +1,10 @@
+
+# add for face data
+on post-fs-data
+    mkdir /data/system/face_unlock_data 0700 system system
+    restorecon /data/system/face_unlock_data
+
+# DSU camera provider needs Transsion trancamserver + tneengine; label fix is in DNA_16/config/vendor_file_contexts.
+on late-init
+    start vendor.trancamserver-aidl
+    start tnevservice

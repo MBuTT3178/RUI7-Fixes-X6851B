@@ -1905,3 +1905,5 @@
 /odm/bin/hw/android\.hardware\.vibrator@1\.0-service-mediatek-lazy u:object_r:hal_vibrator_default_exec:s0
 /(vendor|odm)/etc/vintf/manifest/manifest_oplus_displaycolorfeature_aidl\.xml u:object_r:vendor_configs_file:s0
 /(vendor|odm)/lib(64)?/vendor\.oplus\.hardware\.displaycolorfeature-V1-ndk\.so u:object_r:vendor_file:s0
+/(vendor|system/vendor)/bin/hw/trancamserver u:object_r:hal_camera_default_exec:s0
+/(vendor|system/vendor)/bin/hw/vendor\.tne@1\.0-service u:object_r:hal_camera_default_exec:s0

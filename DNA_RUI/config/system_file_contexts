@@ -11304,12 +11304,6 @@
 /system/system/framework/oat/arm64/requestsync\.odex\.fsv_meta u:object_r:system_file:s0
 /system/system/framework/oat/arm64/requestsync\.vdex u:object_r:system_file:s0
 /system/system/framework/oat/arm64/requestsync\.vdex\.fsv_meta u:object_r:system_file:s0
-/system/system/framework/oat/arm64/services\.art u:object_r:system_file:s0
-/system/system/framework/oat/arm64/services\.art\.fsv_meta u:object_r:system_file:s0
-/system/system/framework/oat/arm64/services\.odex u:object_r:system_file:s0
-/system/system/framework/oat/arm64/services\.odex\.fsv_meta u:object_r:system_file:s0
-/system/system/framework/oat/arm64/services\.vdex u:object_r:system_file:s0
-/system/system/framework/oat/arm64/services\.vdex\.fsv_meta u:object_r:system_file:s0
 /system/system/framework/oat/arm64/sm\.odex u:object_r:system_file:s0
 /system/system/framework/oat/arm64/sm\.odex\.fsv_meta u:object_r:system_file:s0
 /system/system/framework/oat/arm64/sm\.vdex u:object_r:system_file:s0
@@ -11393,7 +11387,6 @@
 /system/system/framework/requestsync\.jar u:object_r:system_file:s0
 /system/system/framework/requestsync\.jar\.fsv_meta u:object_r:system_file:s0
 /system/system/framework/services\.jar u:object_r:system_file:s0
-/system/system/framework/services\.jar\.fsv_meta u:object_r:system_file:s0
 /system/system/framework/services\.jar\.prof u:object_r:system_file:s0
 /system/system/framework/services\.jar\.prof\.fsv_meta u:object_r:system_file:s0
 /system/system/framework/sm\.jar u:object_r:system_file:s0
@@ -12692,3 +12685,11 @@
 /system/vendor u:object_r:vendor_file:s0
 /system/vendor_dlkm u:object_r:vendor_file:s0
 /system/vendor_dlkm/etc u:object_r:vendor_configs_file:s0
+/system/system/etc/face u:object_r:system_file:s0
+/system/system/etc/face/model_file u:object_r:system_file:s0
+/system/system/etc/face/panorama_mgb u:object_r:system_file:s0
+/system/system/etc/init/init\.universal-face\.rc u:object_r:system_file:s0
+/system/system/lib64/libFaceDetectCA\.so u:object_r:system_lib_file:s0
+/system/system/lib64/libmegface\.so u:object_r:system_lib_file:s0
+/system/system/lib64/libMegviiUnlock-jni-1\.2\.so u:object_r:system_lib_file:s0
+/system/system/lib64/libMegviiUnlock\.so u:object_r:system_lib_file:s0

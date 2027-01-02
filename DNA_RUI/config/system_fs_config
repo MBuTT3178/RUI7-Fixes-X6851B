@@ -11303,12 +11303,6 @@ system/system/framework/oat/arm64/requestsync.odex 0 0 0644
 system/system/framework/oat/arm64/requestsync.odex.fsv_meta 0 0 0644
 system/system/framework/oat/arm64/requestsync.vdex 0 0 0644
 system/system/framework/oat/arm64/requestsync.vdex.fsv_meta 0 0 0644
-system/system/framework/oat/arm64/services.art 0 0 0644
-system/system/framework/oat/arm64/services.art.fsv_meta 0 0 0644
-system/system/framework/oat/arm64/services.odex 0 0 0644
-system/system/framework/oat/arm64/services.odex.fsv_meta 0 0 0644
-system/system/framework/oat/arm64/services.vdex 0 0 0644
-system/system/framework/oat/arm64/services.vdex.fsv_meta 0 0 0644
 system/system/framework/oat/arm64/sm.odex 0 0 0644
 system/system/framework/oat/arm64/sm.odex.fsv_meta 0 0 0644
 system/system/framework/oat/arm64/sm.vdex 0 0 0644
@@ -11392,7 +11386,6 @@ system/system/framework/org.apache.http.legacy.jar.prof.fsv_meta 0 0 0644
 system/system/framework/requestsync.jar 0 0 0644
 system/system/framework/requestsync.jar.fsv_meta 0 0 0644
 system/system/framework/services.jar 0 0 0644
-system/system/framework/services.jar.fsv_meta 0 0 0644
 system/system/framework/services.jar.prof 0 0 0644
 system/system/framework/services.jar.prof.fsv_meta 0 0 0644
 system/system/framework/sm.jar 0 0 0644
@@ -12691,3 +12684,11 @@ system/tmp 0 0 0755
 system/vendor 0 2000 0755
 system/vendor_dlkm 0 0 0755
 system/vendor_dlkm/etc 0 0 0644
+system/system/etc/face 0 0 0755
+system/system/etc/face/model_file 0 0 0644
+system/system/etc/face/panorama_mgb 0 0 0644
+system/system/etc/init/init.universal-face.rc 0 0 0644
+system/system/lib64/libFaceDetectCA.so 0 0 0644
+system/system/lib64/libmegface.so 0 0 0644
+system/system/lib64/libMegviiUnlock-jni-1.2.so 0 0 0644
+system/system/lib64/libMegviiUnlock.so 0 0 0644

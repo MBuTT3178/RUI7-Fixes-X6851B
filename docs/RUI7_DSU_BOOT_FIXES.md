@@ -705,3 +705,32 @@ Why this works: `c2.mtk.hevc.decoder` `size-range` is `16x16-2560x1440`, and por
 Stale userdata: `tools/fix_stale_wallpaper_cache.sh` replaces the old cached videos in `theme_resource/0|1` and ColorfulEngine's DE files with the new full-frame product videos; re-apply the live wallpaper once afterwards so the picker/engine regenerate `depthField=false` metadata. Current device test was verified with `depth_field=false` + full-frame video + `video_retriever_info={videoWidth:1080,videoHeight:2400,bitDepth:8}`.
 
 Credits: **@KanaWesleyYamada** and **https://t.me/UniversityKanagawaPort**.
+
+
+---
+
+## Face Unlock — OPlusFace / Rianixia patch (a.k.a. "Xia's face patch")
+
+RUI7 has no Transsion face stack. The stock XOS 16 vendor face HAL (`/vendor/lib64/hw/face.default.so` + vendor `android.hardware.biometrics.face-service`) does not open its own camera during enrollment; it expects the stock `com.transsion.faceid` app to open the front camera, render preview and write raw YUV frames to `/data/vendor_de/0/facedata/faceIdEnroll.yuv`. On RUI7 the generic AIDL `FaceEnrollClient` passes a preview Surface and calls `IFace.enroll` directly, so the vendor HAL only logged `trigger face_enroll_timer no yuv` forever. It also requires the MTK `-faceid` camera ID (`1-faceid`), which RUI7's AOSP cameraserver rejects (`No camera device with ID "1-faceid"`), and the Transsion `trancamserver` + `tneengine` services. Those services cannot start on RUI7 because the loaded policy lacks `trancamserver_exec`/`tnev_exec` (`init: Could not get process context`); without them the MTK camera provider hangs in `configureStreams` retrying `ITne/default` and `ITrancamserver`.
+
+A native vendor-HAL patch (call `initCamera` from enroll, force camera ID `1`, write callback YUV to the enroll file) made the ST algorithm process frames, but the stock vendor face HAL has no preview-surface renderer (face-service only calls `ANativeWindow_readFromParcel`/`release`), so RUI7's `FaceEnrollNewActivity` preview stayed blank. We therefore use **OPlusFace / Rianixia** (the patch the user calls Xia's face patch): it adds a framework bridge to `services.jar` and drives Camera1 (`android.hardware.Camera`) with the preview Surface directly, which gives a working preview and enrollment/authentication without the vendor face HAL.
+
+### Integrated files
+
+- **`DNA_RUI/system/system/framework/services.jar`** (40,385,504 B, sha256 `fa72f39cca0b238c2db70897efaf96dba914f805aa0f42226ddb68ce6c93452d`) — RUI7 services.jar patched and repacked with OPlusFace `classes5.dex` (83 classes, `ax.nd.faceunlock.*`):
+  - `FaceService.getDeclaredInstances()` replaced to return `["default"]`.
+  - `FaceProvider` methods replaced with OPlusFace smali bridges to `ax.nd.faceunlock.FaceAuthBridge`: `initSensors`, `cancelAuthentication`, `cancelEnrollment`, `getAuthenticatorId`, `getEnrolledFaces`, `isHardwareDetected`, `scheduleEnroll`, `scheduleGenerateChallenge`, `scheduleRemove`, `scheduleRevokeChallenge`, plus RUI7's newer 9-arg `scheduleAuthenticate(..., FaceAuthenticateOptions, long, boolean, int, boolean)` and `scheduleRemoveAll(...)` (not in the upstream guide, which only covers the older 8-arg overload). `FaceProvider.lambda$new$2` was left as stock RUI7 because vendor `IFace/default` is present at boot.
+  - Stale `services.jar.fsv_meta` and `oat/arm64/services.{art,odex,vdex}` (+ `.fsv_meta`) removed from the tree/config so ART recompiles the patched jar.
+- **`DNA_RUI/system/system/etc/init/init.universal-face.rc`** — creates `/data/system/face_unlock_data` (`0700 system system`) on `post-fs-data`; also starts `vendor.trancamserver-aidl` and `tnevservice` on `late-init` for the MTK camera provider.
+- **`DNA_RUI/system/system/lib64/`** — OPlusFace native libs: `libFaceDetectCA.so` (256,088 B), `libmegface.so` (7,213,272 B), `libMegviiUnlock-jni-1.2.so` (260,176 B), `libMegviiUnlock.so` (1,066,008 B).
+- **`DNA_RUI/system/system/etc/face/`** — `model_file` (21,470,346 B, Megvii FacePP model) and `panorama_mgb` (0 B).
+- **`DNA_16/config/vendor_file_contexts`** (and `DNA_16/vendor/etc/selinux/vendor_file_contexts`) — `/vendor/bin/hw/trancamserver` and `/vendor/bin/hw/vendor.tne@1.0-service` changed from missing `trancamserver_exec` / `tnev_exec` to existing `hal_camera_default_exec` so init can compute their process context on RUI7 (DSU is permissive; runtime service list then shows `ITrancamserver` and `ITne`).
+- **`DNA_RUI/config/system_fs_config` / `system_file_contexts`** — entries for the new libs, models, rc, and `face` dir; entries for removed services oat/fsv_meta removed.
+
+### Verification status / notes
+
+- Patched `services.jar` rebuilt and dex-validated (classes.dex has `FaceProvider` with no duplicate methods; classes5.dex contains `ax.nd.faceunlock.FaceAuthBridge`).
+- System files staged in the repo tree; final DSU boot/enroll/auth verification requires rebuilding `system.img` + `vendor.img` and reinstalling the DSU. OPlusFace is intentionally slower than the stock vendor ST HAL (Megvii FacePP + Java Camera1 callbacks), as noted by the user.
+- SystemUI patch (`AuthController.isFaceAuthEnrolled` -> `persist.sys.oplus.isFaceEnrolled`) is optional and only needed for the lockscreen to refresh immediately after enrollment without a reboot; without it, reboot once after enrolling. It is not staged in the system_ext tree pending DSU acceptance testing because repacking SystemUI keeps the original (now-invalid) v1/v2 signatures.
+
+Credits: **ryanistr / OPlusFace / Rianixia** ([https://github.com/ryanistr/OPlusFace](https://github.com/ryanistr/OPlusFace), release 2 `OPlucUniversalFace.zip`); original project credits **Danda420**, **LazyBones**, **Motorola**, **[UniversalAuth](https://github.com/null-dev/UniversalAuth)**, Megvii FacePP SDK. Required port credits: **@KanaWesleyYamada** and **https://t.me/UniversityKanagawaPort**.

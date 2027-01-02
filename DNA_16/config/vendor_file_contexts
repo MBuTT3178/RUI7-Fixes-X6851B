@@ -329,7 +329,7 @@
 /vendor/bin/hw/mt6895 u:object_r:vendor_file:s0
 /vendor/bin/hw/mtkfusionrild u:object_r:rild_exec:s0
 /vendor/bin/hw/tetheroffloadservice u:object_r:hal_tetheroffload_default_exec:s0
-/vendor/bin/hw/trancamserver u:object_r:trancamserver_exec:s0
+/vendor/bin/hw/trancamserver u:object_r:hal_camera_default_exec:s0
 /vendor/bin/hw/trandatacenter u:object_r:trandatacenter_exec:s0
 /vendor/bin/hw/tranlog u:object_r:tranlog_exec:s0
 /vendor/bin/hw/tranlogconfig u:object_r:tranlogconfig_exec:s0
@@ -353,7 +353,7 @@
 /vendor/bin/hw/vendor\.mediatek\.hardware\.nwk_opt@1\.0-service u:object_r:mtk_hal_nwk_opt_exec:s0
 /vendor/bin/hw/vendor\.mediatek\.hardware\.pq_aidl-service u:object_r:mtk_hal_pq_exec:s0
 /vendor/bin/hw/vendor\.mediatek\.hardware\.vgoservice u:object_r:vgoservice_exec:s0
-/vendor/bin/hw/vendor\.tne@1\.0-service u:object_r:tnev_exec:s0
+/vendor/bin/hw/vendor\.tne@1\.0-service u:object_r:hal_camera_default_exec:s0
 /vendor/bin/hw/vendor\.transsion\.hardware\.screeninfo-service u:object_r:hal_screeninfo_exec:s0
 /vendor/bin/hw/vendor\.transsion\.hardware\.security\.deviceauthen@2\.0-service u:object_r:deviceauthen_exec:s0
 /vendor/bin/hw/vendor\.transsion\.hardware\.security\.hap@1\.0-service u:object_r:hap_exec:s0
